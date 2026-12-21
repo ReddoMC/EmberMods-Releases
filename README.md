@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.0.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.0/EmberMods-Setup-1.0.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.0.1 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.1/EmberMods-Setup-1.0.1-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -14,7 +14,7 @@ Starting with 0.6.0, Ember Mods checks GitHub Releases on startup and every six 
 
 Use Windows x64, stable Rust with the `x86_64-pc-windows-gnu` toolchain, MinGW-w64 binutils (windres, dlltool, as), Git for Windows and WebView2. The icon build step uses Git's cat.exe as a preprocessor. Set EMBER_CAT to override its location. For a standard Rust installation, use Cargo directly. The repository's cargo.ps1 wrapper is for a project-local toolchain.
 
-The standalone soundtrack is excluded from Git. Put a licensed MP3 at src/assets/secret.mp3 before building to enable the keyboard Easter egg. These PowerShell commands create an empty placeholder when building without music.
+The standalone soundtrack is excluded from Git. Official builds restore the original MP3 from the signed, checksum-pinned v0.6.4 application using tools/restore-soundtrack.cjs. Release packaging rejects missing or empty audio, and Windows CI checks decoding in WebView2. For local builds, put a licensed MP3 at src/assets/secret.mp3. The placeholder below supports UI-only development; it cannot be used for release packaging or audio checks.
 
 ```powershell
 if (!(Test-Path src/assets/secret.mp3)) { New-Item src/assets/secret.mp3 -ItemType File }
@@ -42,8 +42,8 @@ order. Settings provides alternative orders. The Installed shelf scans Steam's
 installed manifests across all libraries and can be refreshed without restarting.
 The startup screen shows the accent-colored icon and a loading bar.
 
-Under **Settings → Appearance**, enable the flame border glow for accent-colored
-light around the app's edges that brightens near the pointer. Reduced motion
+Under **Settings → Appearance**, enable the flame border glow for the same red/orange/gold
+ember spectrum and moving shimmer as Reddo mod cards, with a brighter edge near the pointer. Reduced motion
 keeps the glow still. Hyperglass has been removed. The logo follows the selected
 accent color. Disabled mods have a badge, a dashed outline and a grayscale icon.
 
@@ -80,7 +80,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v1.0.0 includes a signed `update.json` for the published Windows installer and
+v1.0.1 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against

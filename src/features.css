@@ -237,7 +237,8 @@ button.updateAction:enabled:hover{background:#ed2640}
 .logInfo{color:#d8dbe5}
 .logDebug{color:#92b6e4}
 
-/* Reddo's ember outline sits outside the interactive content. */
+/* Cards and the optional app frame share the same ember spectrum and sweep. */
+:root{--ember-spectrum:linear-gradient(110deg,#ff214a 0%,#ff5827 14%,#ffba51 21%,#fff5ce 24%,#ff8834 27%,#ff2840 38%,#e7133c 48%,#ff214a 50%,#ff5827 64%,#ffba51 71%,#fff5ce 74%,#ff8834 77%,#ff2840 88%,#e7133c 98%,#ff214a 100%)}
 .overview.reddoGlow{padding:16px;border-radius:14px;margin:2px 0 18px}
 .reddoGlow{
  position:relative;
@@ -251,15 +252,15 @@ article.reddoGlow:is(:hover,:focus-within){
 }
 article.reddoGlow .modTitle+small{color:#ffac82;font-weight:600}
 @supports (mask-composite:exclude){
- .reddoGlow::before{
-  content:"";position:absolute;inset:-1px;padding:2px;
+ .reddoGlow::before, #borderGlow::before{
+  content:"";position:absolute;inset:-1px;padding:var(--ember-width,2px);
   pointer-events:none;border-radius:inherit;
-  background:linear-gradient(110deg,#ff214a 0%,#ff5827 14%,#ffba51 21%,#fff5ce 24%,#ff8834 27%,#ff2840 38%,#e7133c 48%,#ff214a 50%,#ff5827 64%,#ffba51 71%,#fff5ce 74%,#ff8834 77%,#ff2840 88%,#e7133c 98%,#ff214a 100%) 0 50% / 200% 100%;
+  background:var(--ember-spectrum) 0 50% / 200% 100%;
   mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
   mask-composite:exclude
  }
  @media(prefers-reduced-motion:no-preference){
-  .reddoGlow::before{animation:emberSweep 4.5s linear infinite}
+  .reddoGlow::before, body:not([data-glow=off]) #borderGlow::before{animation:emberSweep 4.5s linear infinite}
  }
 }
 @keyframes emberSweep{to{background-position:100% 50%}}
@@ -282,11 +283,15 @@ article.reddoGlow .modTitle+small{color:#ffac82;font-weight:600}
 #startup{position:fixed;inset:0;z-index:100;background:var(--canvas,#0c0c0e);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:22px}
 #startup .flameMark{width:100px;height:100px}#startup progress{width:130px;height:4px;accent-color:var(--accent);border:0;border-radius:4px;overflow:hidden}
 #startup progress::-webkit-progress-bar{background:#ffffff18}#startup progress::-webkit-progress-value{background:var(--accent);transition:width .2s}
-#borderGlow{position:fixed;inset:0;z-index:40;pointer-events:none;border:2px solid transparent;opacity:0;transition:opacity .2s;border-radius:8px}
-body[data-glow=subtle] #borderGlow,body[data-glow=vivid] #borderGlow{opacity:1;box-shadow:inset 0 0 20px -8px var(--accent);background:radial-gradient(ellipse 180px 110px at var(--pointer-x,50%) var(--pointer-y,0px),var(--accent),transparent),linear-gradient(125deg,color-mix(in srgb,var(--accent) 45%,transparent),transparent 30%,color-mix(in srgb,var(--accent) 20%,transparent) 65%,transparent);mask:linear-gradient(black,black) content-box,linear-gradient(black,black);mask-composite:exclude;padding:14px}
-body[data-glow=vivid] #borderGlow{padding:25px;box-shadow:inset 0 0 34px -4px var(--accent);filter:drop-shadow(0 0 6px var(--accent))}
-body.still #borderGlow{background:linear-gradient(125deg,var(--accent),transparent 45%,var(--accent));transition:none}
-@media(prefers-reduced-motion:reduce){#borderGlow{background:linear-gradient(125deg,var(--accent),transparent 45%,var(--accent))!important}}
+#borderGlow{position:fixed;inset:4px;z-index:40;pointer-events:none;border:1px solid #ff4556;border-radius:12px;opacity:0;transition:opacity .2s;box-shadow:0 0 7px #ff233960,0 0 20px #ff183629,inset 0 0 18px #ff253118}
+body[data-glow=subtle] #borderGlow,body[data-glow=vivid] #borderGlow{opacity:1}
+body[data-glow=vivid] #borderGlow{--ember-width:3px;box-shadow:0 0 10px #ff36448c,0 0 25px #ff273d40,inset 0 0 22px #ff472421}
+@supports (mask-composite:exclude){
+ #borderGlow::after{content:"";position:absolute;inset:-2px;border-radius:inherit;padding:5px;pointer-events:none;background:radial-gradient(circle 180px at calc(var(--pointer-x,-500px) - 4px) calc(var(--pointer-y,-500px) - 4px),#fff5ce,#ff8834 25%,#ff284080 55%,transparent 100%);mask:linear-gradient(black,black) content-box,linear-gradient(black,black);mask-composite:exclude;filter:drop-shadow(0 0 4px #ff5827)}
+ body[data-glow=vivid] #borderGlow::after{padding:7px;filter:drop-shadow(0 0 7px #ff5827)}
+}
+body.still #borderGlow::after{display:none}
+@media(prefers-reduced-motion:reduce){#borderGlow::after{display:none}}
 .modVersion{color:#aaaaba;white-space:nowrap;font-size:12px}.disabledTag{display:inline-block;border:1px solid #d5a54980;color:#ffdc95;background:#72501645;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;margin-left:9px}
 article.modDisabled{border-style:dashed;border-color:#967342;background-image:repeating-linear-gradient(135deg,#d9ae4a06 0 8px,transparent 8px 16px)}
 article.modDisabled>img{filter:grayscale(1);opacity:.5}.importMod{display:flex;gap:12px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}.importMod img{width:44px;height:44px;object-fit:cover;border-radius:8px}.importMod small{display:block;color:#a6a6b5}.importMod .grow{min-width:0;overflow-wrap:anywhere}.importMod .disabledTag{margin:0}.importPackages{max-height:300px;overflow:auto;background:var(--canvas);border-radius:10px}.importPlan{padding:12px;background:var(--raised);border-radius:8px;margin:12px 0}
