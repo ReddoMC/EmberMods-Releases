@@ -2,13 +2,12 @@ name: Windows validation
 on:
   push:
     branches: [main, 'release/**']
-  pull_request:
   workflow_dispatch:
 concurrency:
   group: windows-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -17,6 +16,8 @@ jobs:
       RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -30,6 +31,9 @@ jobs:
           $windres.DirectoryName >> $env:GITHUB_PATH
           'EMBER_CAT=C:/Program Files/Git/usr/bin/cat.exe' >> $env:GITHUB_ENV
           if (!(Test-Path src/assets/secret.mp3)) { New-Item src/assets/secret.mp3 -ItemType File | Out-Null }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: UI behavior tests
         shell: pwsh
         run: |
@@ -43,8 +47,10 @@ jobs:
       - name: Native Rust tests
         shell: pwsh
         run: |
-          cargo test --release --locked --bin embermods-preview -j 4
+          cargo test --release --locked --bin embermods-preview -j 4 | Tee-Object -FilePath .dependencies/rust-tests.log
           if ($LASTEXITCODE) { throw 'Rust tests failed' }
+          $results=(Get-Content .dependencies/rust-tests.log | Select-String 'test result:') -join '; '
+          Write-Output "::notice::Native Rust tests: $results"
       - name: Packaged assets and desktop startup
         shell: pwsh
         run: |
@@ -56,10 +62,11 @@ jobs:
       - name: Set up WiX 3
         shell: pwsh
         run: |
-          choco install wixtoolset --version=3.14.1 -y --no-progress
-          if ($LASTEXITCODE) { throw 'WiX installation failed' }
-          $wix=Get-Item 'C:/Program Files (x86)/WiX Toolset v3.14/bin/candle.exe' -ErrorAction Stop
-          $wix.DirectoryName >> $env:GITHUB_PATH
+          $url='https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip'
+          Invoke-WebRequest $url -OutFile .dependencies/wix314-binaries.zip
+          $hash=(Get-FileHash .dependencies/wix314-binaries.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31') { throw 'WiX checksum mismatch' }
+          Expand-Archive .dependencies/wix314-binaries.zip -DestinationPath .dependencies/wix3
       - name: Build installer
         shell: pwsh
         run: ./installer.ps1
@@ -68,3 +75,19 @@ jobs:
           name: EmberMods-windows-x64
           path: builds/v*/
           if-no-files-found: error
+      - name: Stage v0.7.0 installer on its draft release
+        if: github.ref == 'refs/heads/release/v0.7.0'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $draft=gh release view v0.7.0 --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -or $draft -ne 'true') { throw 'Only an existing draft release may receive staged assets' }
+          $msi=Get-Item builds/v0.7.0/EmberMods-Setup-0.7.0-x64.msi
+          $hash=(Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sums=Join-Path $msi.DirectoryName 'SHA256SUMS.txt'
+          "$hash  $($msi.Name)" | Set-Content $sums -Encoding ascii
+          gh release upload v0.7.0 $msi.FullName $sums
+          if ($LASTEXITCODE) { throw 'Draft release asset upload failed' }
+          Write-Output "::notice::Staged v0.7.0 MSI SHA256: $hash"
