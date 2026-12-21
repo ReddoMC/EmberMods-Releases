@@ -1,0 +1,1084 @@
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+mod catalog;
+mod loaders;
+mod profiles;
+mod r2;
+mod update;
+include!(concat!(env!("OUT_DIR"), "/covers.rs"));
+mod running;
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value as V, json};
+use std::os::windows::process::CommandExt;
+use std::{
+    env, fs,
+    io::{Cursor, Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Mutex,
+};
+const GAMES: &str = include_str!("games.json");
+static LOCK: Mutex<()> = Mutex::new(());
+fn s(v: &V) -> &str {
+    v.as_str().unwrap_or("")
+}
+fn valid(x: &str) -> bool {
+    let base = x.split('.').next().unwrap().trim().to_uppercase();
+    !base.is_empty()
+        && !matches!(base.as_str(), "CON" | "PRN" | "NUL" | "AUX")
+        && !(base.len() == 4
+            && base.ends_with(|c: char| c.is_ascii_digit())
+            && (base.starts_with("COM") || base.starts_with("LPT")))
+        && !x.ends_with(['.', ' '])
+        && x.len() < 200
+        && x.chars()
+            .all(|c| c.is_alphanumeric() || " ._-+()[]@".contains(c))
+}
+fn fetch(url: &str) -> Result<Vec<u8>> {
+    ensure!(
+        [
+            "https://thunderstore.io/",
+            "https://ccdn.thunderstore.io/",
+            "https://gcdn.thunderstore.io/"
+        ]
+        .iter()
+        .any(|prefix| url.starts_with(prefix)),
+        "Unexpected CDN"
+    );
+    let out = Command::new(PathBuf::from(env::var("SystemRoot")?).join("System32/curl.exe"))
+        .creation_flags(0x08000000)
+        .args([
+            "-q",
+            "--proto",
+            "=https",
+            "-fsSL",
+            "--retry",
+            "1",
+            "--max-time",
+            "150",
+            "--max-filesize",
+            "268435456",
+            url,
+        ])
+        .output()?;
+    ensure!(
+        out.status.success(),
+        "Thunderstore download failed. {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(out.stdout)
+}
+fn remote(url: &str) -> Result<V> {
+    let mut data = fetch(url)?;
+    if data.starts_with(&[31, 139]) {
+        let mut buf = vec![];
+        flate2::read::GzDecoder::new(&data[..])
+            .take(256 << 20)
+            .read_to_end(&mut buf)?;
+        data = buf;
+    }
+    Ok(serde_json::from_slice(&data)?)
+}
+fn package(full: &str) -> Result<(&str, &str, &str)> {
+    let mut parts = full.split('-');
+    let (a, b, c) = (
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or(""),
+    );
+    ensure!(
+        parts.next().is_none()
+            && [a, b, c].iter().all(|p| valid(p)
+                && p.bytes()
+                    .all(|x| x.is_ascii_alphanumeric() || b"_.".contains(&x))),
+        "Invalid package {full}"
+    );
+    Ok((a, b, c))
+}
+fn save(path: &Path, data: &[u8]) -> Result<()> {
+    let temp = path.with_file_name(format!(
+        "{}.ember-tmp",
+        path.file_name().unwrap().to_string_lossy()
+    ));
+    fs::write(&temp, data)?;
+    fs::rename(temp, path)?;
+    Ok(())
+}
+fn extract(data: Vec<u8>, dir: &Path, key: &str, loader: bool) -> Result<()> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(data))?;
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let f = zip.by_index(i)?;
+        if f.is_dir()
+            || f.name().ends_with("/dotnet/.version")
+            || f.name().ends_with("/.doorstop_version")
+            || f.name() == ".doorstop_version"
+        {
+            continue;
+        }
+        let raw = f.name().replace('\\', "/");
+        let parts: Vec<_> = raw.split('/').collect();
+        ensure!(
+            parts.iter().all(|x| valid(x)),
+            "Unsupported archive path {raw}"
+        );
+        let file = *parts.last().unwrap();
+        let lower = file.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "manifest.json" | "icon.png" | "readme.md" | "changelog.md" | "license" | "license.txt"
+        ) {
+            continue;
+        }
+        let dest = if loader {
+            if lower == "winhttp.dll" || lower == "doorstop_config.ini" {
+                dir.join(lower)
+            } else if let Some(j) = parts.iter().position(|x| *x == "dotnet") {
+                dir.join(parts[j..].join("/"))
+            } else if let Some(j) = parts.iter().position(|x| x.eq_ignore_ascii_case("BepInEx")) {
+                dir.join(parts[j..].join("/"))
+            } else {
+                continue;
+            }
+        } else {
+            let mut rest = &parts[..];
+            if rest[0].eq_ignore_ascii_case("BepInEx") {
+                rest = &rest[1..]
+            }
+            ensure!(!rest.is_empty(), "Missing filename");
+            let mut base = dir.join("BepInEx");
+            match rest[0].to_ascii_lowercase().as_str() {
+                "plugins" | "patchers" | "monomod" => {
+                    base = base.join(rest[0]).join(key);
+                    rest = &rest[1..]
+                }
+                "config" => {
+                    base = base.join("config");
+                    rest = &rest[1..]
+                }
+                "core" | "winhttp.dll" | "doorstop_config.ini" => {
+                    bail!("This package needs a custom loader")
+                }
+                _ => base = base.join("plugins").join(key),
+            }
+            base.join(rest.join("/"))
+        };
+        total = total.checked_add(f.size()).context("Archive too large")?;
+        ensure!(total <= 1024 << 20, "Archive too large");
+        fs::create_dir_all(dest.parent().unwrap())?;
+        let mut out = fs::File::create_new(&dest)
+            .with_context(|| format!("Conflicting file {}", dest.display()))?;
+        let size = f.size();
+        ensure!(
+            std::io::copy(&mut f.take(size + 1), &mut out)? == size,
+            "Invalid file size"
+        );
+    }
+    Ok(())
+}
+fn merge(old: &Path, new: &Path) -> Result<()> {
+    if old.is_dir() {
+        fs::create_dir_all(new)?;
+        for item in fs::read_dir(old)? {
+            let item = item?;
+            ensure!(!item.file_type()?.is_symlink(), "Linked config");
+            merge(&item.path(), &new.join(item.file_name()))?
+        }
+    } else if old.is_file() {
+        fs::copy(old, new)?;
+    }
+    Ok(())
+}
+fn loader_ids() -> Vec<&'static str> {
+    serde_json::from_str(include_str!("loaders.json")).unwrap()
+}
+fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
+    let ids = loader_ids();
+    let count = mods
+        .as_object()
+        .context("Missing mods")?
+        .iter()
+        .filter(|(k, m)| m["off"] != true && ids.contains(&k.as_str()))
+        .count();
+    ensure!(
+        count > 0,
+        "No enabled BepInEx pack. Choose Set up loader or enable the pack in My mods."
+    );
+    ensure!(
+        count == 1,
+        "Multiple loaders enabled. Keep only the pack required by your game."
+    );
+    let stage = profile.join("staging");
+    let active = profile.join("active");
+    let previous = profile.join("previous");
+    if !active.exists() && previous.exists() {
+        fs::rename(&previous, &active)?
+    }
+    if stage.exists() {
+        fs::remove_dir_all(&stage)?
+    }
+    fs::create_dir_all(&stage)?;
+    for (key, m) in mods.as_object().context("Missing mods")? {
+        if m["off"] == true {
+            continue;
+        }
+        let full = s(&m["full"]);
+        let (a, b, _) = package(full)?;
+        ensure!(key == &format!("{a}-{b}"), "Invalid mod name");
+        for dep in m["deps"].as_array().context("Missing dependencies")? {
+            let (owner, name, _) = package(s(dep))?;
+            let other = &mods[format!("{owner}-{name}")];
+            ensure!(
+                other.is_object() && other["off"] != true,
+                "Enable or download {owner}-{name} first"
+            );
+        }
+        extract(
+            fs::read(cache.join(format!("{full}.zip")))
+                .context("Missing ZIP. Download the mod again.")?,
+            &stage,
+            key,
+            ids.contains(&key.as_str()),
+        )
+        .with_context(|| format!("Cannot install {full}"))?;
+    }
+    ensure!(
+        (stage.join(MONO).is_file()
+            || (stage.join(IL).is_file()
+                && stage.join("dotnet/coreclr.dll").is_file()
+                && stage.join("dotnet/System.Private.CoreLib.dll").is_file()))
+            && stage.join("winhttp.dll").is_file(),
+        "Install the supported Windows BepInEx pack for this game first"
+    );
+    merge(
+        &active.join("BepInEx/config"),
+        &stage.join("BepInEx/config"),
+    )?;
+    if stage.join(IL).is_file() {
+        for sub in ["BepInEx/interop", "BepInEx/unity-libs", "BepInEx/cache"] {
+            merge(&active.join(sub), &stage.join(sub))?
+        }
+    }
+    if previous.exists() {
+        fs::remove_dir_all(&previous)?
+    }
+    if active.exists() {
+        fs::rename(&active, &previous)?
+    }
+    fs::rename(stage, &active)?;
+    Ok(active)
+}
+fn steam_folder(g: &V) -> Option<PathBuf> {
+    let root = PathBuf::from(env::var("ProgramFiles(x86)").ok()?).join("Steam");
+    let mut roots = vec![root.clone()];
+    let vdf = fs::read_to_string(root.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
+    for line in vdf.lines() {
+        let mut fields = line.split('"');
+        if fields.nth(1) == Some("path") {
+            if let Some(path) = fields.nth(1) {
+                roots.push(PathBuf::from(path.replace("\\\\", "\\")))
+            }
+        }
+    }
+    roots
+        .into_iter()
+        .map(|r| r.join("steamapps/common").join(s(&g["folder"])))
+        .find(|dir| {
+            g["exe"].as_array().is_some_and(|names| {
+                names.iter().any(|name| {
+                    dir.join(s(name)).is_file()
+                        || g["loader"] == "rivet" && dir.join("Release").join(s(name)).is_file()
+                })
+            })
+        })
+}
+const IL: &str = "BepInEx/core/BepInEx.Unity.IL2CPP.dll";
+const MONO: &str = "BepInEx/core/BepInEx.Preloader.dll";
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Doorstop {
+    Legacy,
+    Current,
+}
+impl Doorstop {
+    fn read(base: &Path) -> Result<Self> {
+        let ini = fs::read_to_string(base.join("doorstop_config.ini"))
+            .context("Missing Doorstop configuration in loader pack")?;
+        for line in ini.lines() {
+            if let Some((key, _)) = line.split_once('=') {
+                match key.trim().to_ascii_lowercase().as_str() {
+                    "targetassembly" => return Ok(Self::Legacy),
+                    "target_assembly" => return Ok(Self::Current),
+                    _ => (),
+                }
+            }
+        }
+        if ini == MANAGED {
+            return Ok(Self::Current);
+        }
+        if ini == LEGACY {
+            return Ok(Self::Legacy);
+        }
+        bail!("Unrecognized Doorstop configuration. Check your game's BepInEx package.")
+    }
+    fn cfg(self) -> &'static str {
+        match self {
+            Self::Current => MANAGED,
+            Self::Legacy => LEGACY,
+        }
+    }
+    fn enable(self) -> &'static str {
+        match self {
+            Self::Current => "--doorstop-enabled",
+            Self::Legacy => "--doorstop-enable",
+        }
+    }
+    fn target(self) -> &'static str {
+        match self {
+            Self::Current => "--doorstop-target-assembly",
+            Self::Legacy => "--doorstop-target",
+        }
+    }
+}
+const LEGACY: &str = "[UnityDoorstop]\r\nenabled=false\r\n; EmberMods managed\r\n";
+
+fn launch_args(active: &Path, il2cpp: bool, door: Doorstop) -> Vec<std::ffi::OsString> {
+    let mut args = vec![
+        door.enable().into(),
+        "true".into(),
+        door.target().into(),
+        active
+            .join(if il2cpp { IL } else { MONO }.replace("/", "\\"))
+            .into_os_string(),
+    ];
+    if il2cpp {
+        args.extend([
+            std::ffi::OsString::from("--doorstop-clr-runtime-coreclr-path"),
+            active.join("dotnet").join("coreclr.dll").into_os_string(),
+            "--doorstop-clr-corlib-dir".into(),
+            active.join("dotnet").into_os_string(),
+        ]);
+    }
+    args
+}
+fn check_loader(active: &Path, dir: &Path) -> Result<&'static str> {
+    let dll = dir.join("winhttp.dll");
+    let ini = dir.join("doorstop_config.ini");
+
+    if !dll.exists() && !ini.exists() {
+        return Ok("New loader required on launch");
+    }
+    ensure!(
+        fs::read(&dll).ok() == Some(fs::read(active.join("winhttp.dll"))?),
+        "Existing winhttp.dll differs. No game files changed."
+    );
+    let cfg = fs::read(&ini).context("Existing loader configuration missing")?;
+    if cfg == Doorstop::read(active)?.cfg().as_bytes() {
+        return Ok("EmberMods loader");
+    }
+    ensure!(
+        cfg == fs::read(active.join("doorstop_config.ini"))?,
+        "Existing loader configuration differs. No game files changed."
+    );
+    Ok("Compatible external loader")
+}
+const MANAGED: &str = "[General]\r\nenabled=false\r\n; EmberMods managed\r\n";
+
+fn bootstrap(active: &Path, game: &Path, remove: bool) -> Result<()> {
+    let dll = game.join("winhttp.dll");
+    let ini = game.join("doorstop_config.ini");
+    let bytes = fs::read(active.join("winhttp.dll"))?;
+    let cfg = Doorstop::read(active)?.cfg();
+
+    if dll.exists() || ini.exists() {
+        ensure!(
+            fs::read(&dll).ok().as_ref() == Some(&bytes)
+                && fs::read_to_string(&ini).ok().as_deref() == Some(cfg),
+            "Existing loader detected. EmberMods will not overwrite it."
+        );
+        if remove {
+            fs::remove_file(dll)?;
+            fs::remove_file(ini)?
+        }
+    } else if !remove {
+        fs::File::create_new(&ini)?.write_all(cfg.as_bytes())?;
+        let mut output = match fs::File::create_new(&dll) {
+            Ok(f) => f,
+            Err(err) => {
+                let _ = fs::remove_file(&ini);
+                return Err(err.into());
+            }
+        };
+        if let Err(err) = output.write_all(&bytes) {
+            drop(output);
+            let _ = fs::remove_file(&dll);
+            let _ = fs::remove_file(&ini);
+            return Err(err.into());
+        }
+    }
+    Ok(())
+}
+fn readme(full: &str) -> Result<V> {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
+    let (a, b, v) = package(full)?;
+    let response = remote(&format!(
+        "https://thunderstore.io/api/experimental/package/{a}/{b}/{v}/readme/"
+    ))?;
+    let md = response["markdown"]
+        .as_str()
+        .context("No README for this release")?;
+    ensure!(md.len() <= 1024 * 1024, "README too large");
+    let events = Parser::new_ext(md, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH)
+        .filter(|e| {
+            !matches!(
+                e,
+                Event::Html(_)
+                    | Event::InlineHtml(_)
+                    | Event::Start(Tag::Image { .. } | Tag::Link { .. })
+                    | Event::End(TagEnd::Image | TagEnd::Link)
+            )
+        });
+    let mut rendered = String::new();
+    html::push_html(&mut rendered, events);
+    Ok(json!(rendered))
+}
+fn game_folder(g: &V, folder: &str) -> Result<V> {
+    let folder = folder.trim().trim_matches('"').replace('/', "\\");
+    if folder.is_empty() {
+        return Ok(json!(""));
+    }
+    let path = Path::new(&folder);
+    ensure!(
+        folder.get(1..3) == Some(":\\") && path.is_dir(),
+        "Choose a local installation folder."
+    );
+    let mut options = vec![path.to_owned()];
+    if let Some(sub) = Path::new(s(&g["folder"])).file_name() {
+        options.push(path.join(sub))
+    }
+    if g["loader"] == "rivet"
+        && path
+            .file_name()
+            .is_some_and(|f| f.eq_ignore_ascii_case("Release"))
+    {
+        options.insert(0, path.parent().unwrap().to_owned())
+    }
+    for dir in options {
+        for exe in g["exe"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(s)
+            .filter(|x| x.to_lowercase().ends_with(".exe"))
+        {
+            if dir.join(exe).is_file()
+                || g["loader"] == "rivet" && dir.join("Release").join(exe).is_file()
+            {
+                return Ok(json!(dir));
+            }
+        }
+    }
+    bail!(
+        "Could not find the Windows executable for {} in that folder.",
+        s(&g["name"])
+    )
+}
+
+fn api(root: &Path, games: &V, input: V) -> Result<V> {
+    let op = s(&input["op"]);
+    let id = input["id"].as_u64().unwrap_or(0) as usize;
+    let g = &games[id];
+    ensure!(g.is_object(), "Unknown game");
+    if op == "loaders" {
+        return Ok(json!(loader_ids()));
+    }
+    if op == "games" {
+        return Ok(games.clone());
+    }
+    if op == "browseFolder" {
+        let mut dialog = rfd::FileDialog::new().set_title("Select the game installation folder");
+        let folder = s(&input["folder"]);
+        if !folder.is_empty() && Path::new(folder).is_dir() {
+            dialog = dialog.set_directory(folder)
+        }
+        return Ok(json!(dialog.pick_folder()));
+    }
+    if op == "validateFolder" {
+        return game_folder(g, s(&input["folder"]));
+    }
+    if op == "readme" {
+        return readme(s(&input["full"]));
+    }
+    if op == "previewImport" {
+        return profiles::preview(g, input["code"].as_str());
+    }
+    if op == "detect" {
+        return Ok(json!(steam_folder(g)));
+    }
+    if op == "index" {
+        return remote(s(&g["url"]));
+    }
+    if op == "chunk" || op == "versions" {
+        return catalog::query(root, s(&input["url"]), input["key"].as_str());
+    }
+    if op == "checkUpdate" {
+        return update::check();
+    }
+    if op == "installUpdate" {
+        ensure!(input["confirmed"] == true, "Confirm installation first");
+        return update::install(root, s(&input["version"]));
+    }
+    let cache = root.join("Downloads");
+    fs::create_dir_all(&cache)?;
+    if op == "download" {
+        let full = s(&input["full"]);
+        let (a, b, c) = package(full)?;
+        let path = cache.join(format!("{full}.zip"));
+        if !path.exists() {
+            let temp = cache.join(format!(
+                "{full}-{}.part",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_nanos()
+            ));
+            let result = (|| -> Result<()> {
+                let out =
+                    Command::new(PathBuf::from(env::var("SystemRoot")?).join("System32/curl.exe"))
+                        .creation_flags(0x08000000)
+                        .args([
+                            "-q",
+                            "--proto",
+                            "=https",
+                            "-fsSL",
+                            "--retry",
+                            "1",
+                            "--max-time",
+                            "150",
+                            "--max-filesize",
+                            "268435456",
+                            "-o",
+                        ])
+                        .arg(&temp)
+                        .arg(format!(
+                            "https://thunderstore.io/package/download/{a}/{b}/{c}/"
+                        ))
+                        .output()?;
+                ensure!(
+                    out.status.success(),
+                    "Download failed for {full}. {} Check disk space and Windows Security.",
+                    String::from_utf8_lossy(&out.stderr)
+                );
+                zip::ZipArchive::new(
+                    fs::File::open(&temp)
+                        .context("Package unavailable. Check Windows Security.")?,
+                )?;
+                let _guard = LOCK.lock().unwrap();
+                if path.exists() {
+                    fs::remove_file(&temp)?
+                } else {
+                    fs::rename(&temp, &path)?
+                }
+                Ok(())
+            })();
+            if let Err(e) = result {
+                let _ = fs::remove_file(temp);
+                return Err(e);
+            }
+        }
+        return Ok(json!(true));
+    }
+    let _guard = LOCK.lock().unwrap();
+    let state = root.join("library.json");
+    if op == "load" {
+        return if state.exists() {
+            Ok(serde_json::from_slice(&fs::read(state)?)?)
+        } else {
+            Ok(json!({}))
+        };
+    }
+    if op == "save" {
+        ensure!(input["state"].is_object());
+        save(&state, &serde_json::to_vec_pretty(&input["state"])?)?;
+        return Ok(json!(true));
+    }
+    if op == "commitImport" {
+        return profiles::import(root, g, &input);
+    }
+    let name = s(&input["profile"]);
+    ensure!(
+        valid(name) && !name.starts_with('_'),
+        "Invalid profile name"
+    );
+    let profile = root.join(id.to_string()).join(name);
+    let kind = s(&g["loader"]);
+    if matches!(
+        op,
+        "running" | "closeGame" | "launch" | "plain" | "remove" | "check"
+    ) || op == "writeCfg" && !s(&input["folder"]).is_empty()
+    {
+        let folder = s(&input["folder"]);
+        ensure!(
+            folder.get(1..3) == Some(":\\") && Path::new(folder).is_dir(),
+            "Choose an existing game folder in Settings."
+        );
+        if let Some(value) = running::guard(g, Path::new(folder), op, &input)? {
+            return Ok(value);
+        }
+    }
+    let config = profile.join("active").join(loaders::config(kind));
+    fs::create_dir_all(&config)?;
+    match op {
+        "configs" => return Ok(json!(profiles::list(&config)?)),
+        "readCfg" | "writeCfg" => return profiles::edit(&profile, &config, &input),
+        "export" => return profiles::export(&config, g, &input),
+        "config" | "downloads" => {
+            Command::new("explorer.exe")
+                .arg(if op == "config" { config } else { cache })
+                .spawn()?;
+        }
+        "steam" => {
+            let steam = s(&g["steam"]);
+            ensure!(
+                !steam.is_empty() && steam.bytes().all(|c| c.is_ascii_digit()),
+                "Set your game folder first"
+            );
+            Command::new("explorer.exe")
+                .arg(format!("steam://rungameid/{steam}"))
+                .spawn()?;
+        }
+        "check" | "launch" | "remove" | "plain" => {
+            let folder = s(&input["folder"]);
+            ensure!(
+                folder.get(1..3) == Some(":\\") && Path::new(folder).is_absolute(),
+                "Enter a local game folder like D:\\Games\\Valheim"
+            );
+            let dir = Path::new(folder);
+            if kind != "bepinex" && op == "remove" {
+                loaders::deploy(g, &profile, dir, None, false)?;
+                return Ok(json!(true));
+            }
+            let exe = g["exe"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|x| {
+                    kind != "northstar" || !s(x).eq_ignore_ascii_case("NorthstarLauncher.exe")
+                })
+                .map(|x| {
+                    if kind == "rivet" && dir.join("Release").join(s(x)).is_file() {
+                        dir.join("Release").join(s(x))
+                    } else {
+                        dir.join(s(x))
+                    }
+                })
+                .find(|x| {
+                    x.is_file() && x.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+                })
+                .context("Game executable missing. Check the game folder.")?;
+            if kind != "bepinex" {
+                let modded = op != "plain";
+                let active = if modded {
+                    loaders::prepare(g, &profile, &cache, &input["mods"])?
+                } else {
+                    profile.join("active")
+                };
+                let program = if kind == "northstar" && modded {
+                    dir.join("NorthstarLauncher.exe")
+                } else {
+                    exe
+                };
+                let mut cmd = Command::new(&program);
+                cmd.current_dir(program.parent().unwrap());
+                loaders::arguments(kind, &active, &mut cmd, modded)?;
+                running::guard(g, dir, op, &input)?;
+                loaders::deploy(
+                    g,
+                    &profile,
+                    dir,
+                    modded.then_some(active.as_path()),
+                    op == "check",
+                )?;
+                if op == "check" {
+                    return Ok(json!(format!("{kind} files verified")));
+                }
+                cmd.spawn()
+                    .with_context(|| format!("Could not start {}", program.display()))?;
+                return Ok(json!(true));
+            }
+            let mut cmd = Command::new(exe);
+            cmd.current_dir(dir);
+            if op == "remove" && dir.join("doorstop_config.ini").exists() {
+                ensure!(
+                    matches!(
+                        fs::read_to_string(dir.join("doorstop_config.ini"))?.as_str(),
+                        MANAGED | LEGACY
+                    ),
+                    "This loader belongs to another installation. Left untouched."
+                );
+            }
+            if op == "remove" {
+                bootstrap(&profile.join("active"), dir, true)?;
+                return Ok(json!(true));
+            }
+
+            if g["loader"] == "bepinex"
+                && op == "plain"
+                && let Ok(door) = Doorstop::read(dir)
+            {
+                cmd.args([door.enable(), "false"]);
+            }
+            if op == "launch" || op == "check" {
+                ensure!(g["loader"] == "bepinex", "Unsupported loader");
+                let active = prepare(&profile, &cache, &input["mods"])?;
+                let il2cpp = active.join(IL).is_file();
+                let door = Doorstop::read(&active)?;
+                ensure!(
+                    !il2cpp || door == Doorstop::Current,
+                    "This IL2CPP pack needs a newer Doorstop runtime."
+                );
+                ensure!(
+                    !dir.join("GameAssembly.dll").is_file() || il2cpp,
+                    "This game uses IL2CPP. Select its IL2CPP BepInEx pack."
+                );
+                ensure!(
+                    !il2cpp || dir.join("GameAssembly.dll").is_file(),
+                    "IL2CPP pack selected but GameAssembly.dll is missing. Check the game folder and loader."
+                );
+                let status = check_loader(&active, dir)?;
+                if op == "check" {
+                    return Ok(json!(status));
+                }
+                running::guard(g, dir, op, &input)?;
+                if status != "Compatible external loader" {
+                    bootstrap(&active, dir, false)?;
+                }
+                cmd.args(launch_args(&active, il2cpp, door));
+            }
+            cmd.spawn()?;
+        }
+        _ => bail!("Unknown command"),
+    }
+    Ok(json!(true))
+}
+fn main() {
+    if let Err(e) = start() {
+        let msg = format!("EmberMods failed to start. {e:#}");
+        eprintln!("{msg}");
+        if let Ok(local) = env::var("LOCALAPPDATA") {
+            let _ = fs::write(PathBuf::from(local).join("EmberMods-startup.log"), &msg);
+        }
+        if !env::args().any(|a| a.starts_with("--")) {
+            #[link(name = "user32")]
+            unsafe extern "system" {
+                fn MessageBoxW(hwnd: usize, text: *const u16, title: *const u16, flags: u32)
+                -> i32;
+            }
+            let text: Vec<u16> = msg.encode_utf16().chain([0]).collect();
+            let title: Vec<u16> = "EmberMods".encode_utf16().chain([0]).collect();
+            unsafe {
+                MessageBoxW(0, text.as_ptr(), title.as_ptr(), 16);
+            }
+        }
+        std::process::exit(1)
+    }
+}
+fn app_icon() -> Option<tao::window::Icon> {
+    use tao::platform::windows::IconExtWindows;
+    tao::window::Icon::from_resource(1, None).ok()
+}
+fn asset(url: &str) -> Option<(&'static str, &'static [u8])> {
+    let bytes: &'static [u8] = match url {
+        "/logo.svg" => {
+            return Some((
+                "image/svg+xml",
+                include_bytes!("assets/ember-mods-logo.svg"),
+            ));
+        }
+        "/mark.svg" => {
+            return Some((
+                "image/svg+xml",
+                include_bytes!("assets/ember-mods-mark.svg"),
+            ));
+        }
+        "/sound.mp3" => return Some(("audio/mpeg", include_bytes!("assets/secret.mp3"))),
+        "/400.woff2" => include_bytes!("assets/poppins-400.woff2"),
+        "/500.woff2" => include_bytes!("assets/poppins-500.woff2"),
+        "/600.woff2" => include_bytes!("assets/poppins-600.woff2"),
+        "/700.woff2" => include_bytes!("assets/poppins-700.woff2"),
+        _ => {
+            let id = url.strip_prefix("/cover/")?.parse::<usize>().ok()?;
+            return Some(("image/webp", COVERS.get(id)?));
+        }
+    };
+    Some(("font/woff2", bytes))
+}
+fn start() -> Result<()> {
+    use tao::{
+        dpi::LogicalSize,
+        event::{Event, WindowEvent},
+        event_loop::{ControlFlow, EventLoopBuilder},
+        window::WindowBuilder,
+    };
+    let root = PathBuf::from(env::var("LOCALAPPDATA")?).join("EmberMods");
+    let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
+    let origin = format!("http://{}", server.server_addr());
+    if env::args().any(|a| a == "--no-browser") {
+        println!("EmberMods 0.6.0 {origin}");
+        return serve(server, origin, root);
+    }
+    let test = env::args().any(|a| a == "--desktop-test");
+    let webdata = root.join("WebView");
+    fs::create_dir_all(&webdata)?;
+    let url = format!("{origin}/");
+    std::thread::spawn(move || {
+        let _ = serve(server, origin, root);
+    });
+    let events = EventLoopBuilder::<String>::with_user_event().build();
+    let proxy = events.create_proxy();
+    let window = WindowBuilder::new()
+        .with_title("EmberMods")
+        .with_decorations(false)
+        .with_window_icon(app_icon())
+        .with_visible(false)
+        .with_inner_size(LogicalSize::new(1220., 800.))
+        .with_min_inner_size(LogicalSize::new(780., 560.))
+        .build(&events)?;
+    let mut context = wry::WebContext::new(Some(webdata));
+    let mut builder = wry::WebViewBuilder::new_with_web_context(&mut context)
+        .with_background_color((9, 9, 11, 255))
+        .with_url(url.clone())
+        .with_ipc_handler(move |message| {
+            let _ = proxy.send_event(message.body().to_owned());
+        })
+        .with_navigation_handler(move |link| link == url)
+        .with_new_window_req_handler(|link, _| {
+            if link.starts_with("https://thunderstore.io/") {
+                let _ = Command::new("explorer.exe").arg(link).spawn();
+            }
+            wry::NewWindowResponse::Deny
+        });
+    if test {
+        builder=builder.with_initialization_script("setInterval(()=>{if(document.querySelectorAll('.tile').length===234)window.ipc.postMessage('ready')},200)")
+ .with_ipc_handler(|msg|{if msg.body()=="ready"{println!("Desktop library ready");std::process::exit(0)}});
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            std::process::exit(2)
+        });
+    }
+    let view = builder.build(&window)?;
+    if !test {
+        window.set_visible(true)
+    }
+    events.run(move |event, _, flow| {
+        let _keep_alive = (&view, &window, &context);
+        *flow = ControlFlow::Wait;
+        if let Event::UserEvent(ref action) = event {
+            use tao::window::ResizeDirection::*;
+            match action.as_str() {
+                "min" => window.set_minimized(true),
+                "max" => window.set_maximized(!window.is_maximized()),
+                "close" => *flow = ControlFlow::Exit,
+                "drag" if !window.is_maximized() => {
+                    let _ = window.drag_window();
+                }
+                edge if !window.is_maximized() => {
+                    let dir = match edge {
+                        "n" => North,
+                        "s" => South,
+                        "e" => East,
+                        "w" => West,
+                        "ne" => NorthEast,
+                        "nw" => NorthWest,
+                        "se" => SouthEast,
+                        "sw" => SouthWest,
+                        _ => return,
+                    };
+                    let _ = window.drag_resize_window(dir);
+                }
+                _ => (),
+            }
+        }
+        if let Event::WindowEvent {
+            event: WindowEvent::CloseRequested,
+            ..
+        } = event
+        {
+            *flow = ControlFlow::Exit;
+        }
+    })
+}
+fn serve(server: tiny_http::Server, origin: String, root: PathBuf) -> Result<()> {
+    catalog::trim(&root);
+    let games = std::sync::Arc::new(serde_json::from_str::<V>(GAMES)?);
+    for mut req in server.incoming_requests() {
+        let host = origin.clone();
+        let root = root.clone();
+        let games = games.clone();
+        std::thread::spawn(move || {
+            let header = |key: &'static str| {
+                req.headers()
+                    .iter()
+                    .find(|h| h.field.equiv(key))
+                    .map(|h| h.value.as_str())
+                    .unwrap_or("")
+            };
+            if header("Host") == &host[7..]
+                && req.method() == &tiny_http::Method::Get
+                && let Some((mime, bytes)) = asset(req.url())
+            {
+                let range = if mime == "audio/mpeg" {
+                    header("Range")
+                        .strip_prefix("bytes=")
+                        .and_then(|r| r.split_once('-'))
+                        .and_then(|(lo, hi)| {
+                            let start = lo.parse::<usize>().ok()?;
+                            let end = hi
+                                .parse::<usize>()
+                                .unwrap_or(bytes.len() - 1)
+                                .min(bytes.len() - 1);
+                            (start <= end).then_some((start, end))
+                        })
+                } else {
+                    None
+                };
+                let mut headers = vec![
+                    tiny_http::Header::from_bytes("Content-Type", mime).unwrap(),
+                    tiny_http::Header::from_bytes("Cache-Control", "private, max-age=86400")
+                        .unwrap(),
+                ];
+                if mime == "audio/mpeg" {
+                    headers.push(tiny_http::Header::from_bytes("Accept-Ranges", "bytes").unwrap());
+                }
+                let (status, body) = if let Some((lo, hi)) = range {
+                    headers.push(
+                        tiny_http::Header::from_bytes(
+                            "Content-Range",
+                            format!("bytes {lo}-{hi}/{}", bytes.len()),
+                        )
+                        .unwrap(),
+                    );
+                    (206, &bytes[lo..=hi])
+                } else {
+                    (200, bytes)
+                };
+                let _ = req.respond(tiny_http::Response::new(
+                    tiny_http::StatusCode(status),
+                    headers,
+                    Cursor::new(body),
+                    Some(body.len()),
+                    None,
+                ));
+                return;
+            }
+            let (body, mime, status) = if header("Host") != &host[7..] {
+                ("Forbidden".into(), "text/plain", 403)
+            } else if req.url() == "/" && req.method() == &tiny_http::Method::Get {
+                (
+                    include_str!("index.html")
+                        .replace("/* feature-script */", include_str!("features.js"))
+                        .replace("/* feature-styles */", include_str!("features.css")),
+                    "text/html; charset=utf-8",
+                    200,
+                )
+            } else if req.url() == "/api"
+                && req.method() == &tiny_http::Method::Post
+                && header("Origin") == host
+                && header("Content-Type") == "application/json"
+            {
+                let result = (|| -> Result<V> {
+                    let mut buf = vec![];
+                    req.as_reader().take(32 << 20).read_to_end(&mut buf)?;
+                    api(&root, &games, serde_json::from_slice(&buf)?)
+                })();
+                match result {
+                    Ok(v) => (v.to_string(), "application/json", 200),
+                    Err(e) => (json!(format!("{e:#}")).to_string(), "application/json", 400),
+                }
+            } else {
+                ("Forbidden".into(), "text/plain", 403)
+            };
+            let _=req.respond(tiny_http::Response::from_string(body).with_status_code(status).with_header(tiny_http::Header::from_bytes("Content-Type",mime).unwrap()).with_header(tiny_http::Header::from_bytes("Content-Security-Policy","default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' https:; frame-ancestors 'none'; base-uri 'none'").unwrap()));
+        });
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn scratch() -> PathBuf {
+        let dir = env::temp_dir().join(format!(
+            "ember-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        dir
+    }
+    #[test]
+    fn catalog() {
+        let games: V = serde_json::from_str(GAMES).unwrap();
+        for (i, g) in games.as_array().unwrap().iter().enumerate() {
+            assert_eq!(g["id"], i);
+            assert!(s(&g["url"]).starts_with("https://thunderstore.io/"));
+            assert!(g["exe"].is_array())
+        }
+    }
+    fn fixture(name: &str) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(Cursor::new(vec![]));
+        w.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        w.write_all(b"example").unwrap();
+        w.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn reject_paths() {
+        let dir = scratch();
+        for path in [
+            "../bad.dll",
+            "C:/bad.dll",
+            "plugins/../../bad.dll",
+            "NUL.dll",
+            "foo:bar",
+            "/bad.dll",
+        ] {
+            assert!(extract(fixture(path), &dir, "test", false).is_err())
+        }
+        assert!(package("../test-X-1").is_err());
+        fs::remove_dir_all(dir).unwrap()
+    }
+    #[test]
+    #[ignore = "uses downloaded BepInExPack 5.4.2305 fixture"]
+    fn profile() -> Result<()> {
+        let root = scratch();
+        let profile = root.join("profile");
+        let game = root.join("game");
+        fs::create_dir(&game)?;
+        let pack = "BepInEx-BepInExPack-5.4.2305";
+        fs::copy(".dependencies/pack.zip", root.join(format!("{pack}.zip")))?;
+        fs::write(
+            root.join("Example-Mod-1.0.0.zip"),
+            fixture("BepInEx/plugins/example.dll"),
+        )?;
+        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.0","deps":[pack]}});
+        let a = prepare(&profile, &root, &mods)?;
+        let plugin = a.join("BepInEx/plugins/Example-Mod/example.dll");
+        assert!(plugin.is_file());
+        let cfg = a.join("BepInEx/config/BepInEx.cfg");
+        fs::write(&cfg, "edited")?;
+        bootstrap(&a, &game, false)?;
+        bootstrap(&a, &game, true)?;
+        let dll = game.join("winhttp.dll");
+        assert!(!dll.exists());
+        fs::write(&dll, "existing")?;
+        assert!(bootstrap(&a, &game, false).is_err());
+        assert_eq!(fs::read_to_string(dll)?, "existing");
+        mods["Example-Mod"]["off"] = json!(true);
+        prepare(&profile, &root, &mods)?;
+        assert!(!plugin.exists());
+        assert_eq!(fs::read_to_string(cfg)?, "edited");
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+}

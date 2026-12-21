@@ -1,0 +1,76 @@
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const {JSDOM}=require('../.dependencies/node_modules/jsdom')
+const html=fs.readFileSync('src/index.html','utf8').replace('/* feature-script */',()=>fs.readFileSync('src/features.js','utf8')).replace('/* feature-styles */',()=>fs.readFileSync('src/features.css','utf8'))
+const dom=new JSDOM(html,{runScripts:'outside-only',url:'http://localhost/'})
+const w=dom.window,$=q=>w.document.querySelector(q)
+w.scrollTo=()=>{}
+let played=0,stopped=0
+w.Audio=class {constructor(path){assert.equal(path,'/sound.mp3')}play(){played++;return Promise.resolve()}pause(){stopped++}removeAttribute(){}load(){}}
+function konami(target){for(const key of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'])target.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))}
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
+let written,exported,saved
+const text='[Gameplay]\r\n## Help text\r\n# Default value: false\r\nEnabled = true\r\n# Setting type: Int32\r\n# Acceptable value range: From 1 to 10\r\nCount = 3\r\n# Acceptable values: Low, High\r\nMode = Low # keep me\r\n'
+const item={history:true,key:'Example-Mod',name:'Mod',description:'Example',owner:'Example',url:'https://thunderstore.io/package/Example/Mod/',versions:[['2.0.0',[],111,'2025-01-01',23,'Release description']],downloads:23,updated:'2025-01-01'}
+w.fetch=async(_,args)=>{
+ const m=JSON.parse(args.body)
+ if(m.op==='writeCfg')written=m
+ if(m.op==='export')exported=m
+ if(m.op==='save')saved=m.state
+ const result={checkUpdate:{current:'0.6.0',version:'0.7.0',available:true},versions:item.versions,games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:[item],configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ assert.notEqual(result,undefined,m.op)
+ return {ok:true,json:async()=>result}
+}
+const wait=()=>new Promise(r=>setTimeout(r,25))
+async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q).click();await wait()}
+;(async()=>{
+ w.eval($('script').textContent);await wait()
+ konami($('#search'));assert.equal(played,0)
+ konami(w.document);assert.equal(played,1)
+ konami(w.document);assert.equal(stopped,1)
+ assert.equal($('#chrome #downloads'),null)
+ assert.equal($('.localArt').getAttribute('src'),'/cover/0')
+ await click('.star');await click('[data-shelf="favorites"]')
+ assert.equal($('.star').getAttribute('aria-pressed'),'true')
+ await click('.tile')
+ assert($('.downloadsCount svg'));await click('.modTitle')
+ assert.equal($('#readme').textContent,'Read me')
+ assert.equal($('#summary').textContent,'Release description')
+ await click('#dismiss')
+ await click('nav button:nth-child(3)')
+ await click('.configRow')
+ assert.equal($('#field0').type,'checkbox')
+ assert.equal($('#field1').max,'10')
+ assert.equal($('#field2').tagName,'SELECT')
+ $('#field0').checked=false;$('#field1').value='5';$('#field2').value='High'
+ await click('#write')
+ assert.equal(written?.body,text.replace('Enabled = true','Enabled = false').replace('Count = 3','Count = 5').replace('Mode = Low','Mode = High'))
+ await click('#export');await click('#exportNow')
+ assert.deepEqual(exported.files,['test.cfg'])
+ assert.equal(exported.format,'r2z')
+ assert.equal(exported.publish,false)
+ await click('#export');await click('[data-format="code"]')
+ assert.equal(exported.publish,false)
+ await click('#exportNow')
+ assert.equal(exported.publish,true)
+ const code=$('#shareKey').value
+ assert.equal(code.length,36)
+ await click('#dismiss');await click('#import')
+ $('#codeInput').value=code;await click('#resolveCode')
+ assert.equal($('#importName').value,'Friends')
+ await click('#dismiss')
+ await click('nav button:nth-child(4)');await click('#browseDir');await click('#save')
+ assert.equal(saved[0].folder,'D:\\Example')
+ await click('#settings')
+ await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));await click('[data-pref="appearance"]')
+ await click('[data-palette="blue"]');await click('#optionsSave')
+ assert.equal(saved.preferences.accent,'blue')
+ await click('#settings')
+ $('#color-primary').value='#ac3377'
+ $('#color-primary').dispatchEvent(new w.Event('input'))
+ assert.equal($('#hex-primary').value,'#AC3377')
+ await click('#optionsSave')
+ assert.equal(saved.preferences.primary,'#ac3377')
+ console.log('Mock UI passed: favorites, r2z, code creation opt-in and preview, palette and hex colors')
+ console.log('Mock UI passed: detail page, typed edits, comments and CRLF, export selection, folder and preferences')
+})().finally(()=>w.close())

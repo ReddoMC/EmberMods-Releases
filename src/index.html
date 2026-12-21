@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EmberMods</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09090b;color:#fafafa;font:15px/1.5 "Segoe UI",sans-serif;--red:#dc2234;--line:#29292f;color-scheme:dark}
+main{width:min(1190px,93%);margin:auto;padding-bottom:90px}
+header,.row,nav,.tools,article,.brand{display:flex;align-items:center;gap:12px}
+header{height:82px;border-bottom:1px solid var(--line);margin-bottom:38px}
+.brand{font-size:21px;font-weight:800;letter-spacing:-.7px}.brand i{background:linear-gradient(125deg,#ff5862,#cf0017);width:32px;height:34px;clip-path:polygon(0 100%,26% 5%,100% 5%,94% 28%,46% 28%,42% 42%,83% 42%,77% 62%,36% 62%,32% 76%,81% 76%,74% 100%)}
+.grow{flex:1;min-width:0}small,.dim,p{color:#aaaab5}small{font-size:13px}b.tag{color:#ff5967;font:700 12px monospace;letter-spacing:1.6px;text-transform:uppercase}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.16;letter-spacing:-1.6px;margin:9px 0 16px}
+input,select,button,a{font:inherit;color:white;border:1px solid #34343b;border-radius:8px;background:#19191e;padding:10px 15px}
+button,a{cursor:pointer;font-size:14px;font-weight:600;text-decoration:none}
+button:hover,a:hover,.tile:hover{background:#29292f;border-color:#56565e}
+.primary{background:var(--red);border-color:transparent}.primary:hover{background:#f13040}
+input{background:#111115}input:focus,select:focus,button:focus-visible{outline:2px solid #f23a47}
+button:disabled{opacity:.5;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:13px}
+.tile,article,.panel{background:#121215;border:1px solid var(--line);border-radius:13px;padding:20px}
+.tile{text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:20px;min-height:120px;font-size:17px}
+.tile small{font-weight:400}.tile .row{width:100%;justify-content:space-between}.arrow{color:#ff485a;font-size:20px}
+.tools{margin:24px 0 16px;flex-wrap:wrap}.tools input{min-width:185px;flex:1}
+nav{border-bottom:1px solid var(--line);margin-top:22px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:14px 10px;color:#aaaab5}
+nav .selected{color:white;border-color:#ec253a}
+article{margin:10px 0;gap:18px}article img{width:76px;height:76px;border-radius:11px;background:#232329;object-fit:cover}
+article strong{font-size:17px}p{margin:5px 0 9px;overflow-wrap:anywhere}
+article a{background:none;border:none;padding:0;font-size:17px;overflow-wrap:anywhere}article a:hover{color:#ff6975;background:none}
+.panel{margin-top:22px}.panel input{width:100%;margin:12px 0}.panel h3{margin:0 0 7px}
+#status{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#26262e;box-shadow:0 8px 36px #000b;padding:15px 22px;border-radius:9px;border-left:4px solid #ef253b;max-width:90%;z-index:5;overflow-wrap:anywhere}#status:empty{display:none}
+#progress{margin-bottom:14px}.wrap{flex-wrap:wrap}.center{text-align:center;padding:35px}
+@media(max-width:750px){article,.row,header{flex-wrap:wrap}article .grow{min-width:60%}article img{width:54px;height:54px}header{height:auto;padding:16px 0}main{width:94%}nav{gap:0}nav button{padding:10px 7px}.version{max-width:115px}}
+textarea{display:block;width:100%;height:380px;color:white;background:#09090b;border:1px solid #444;padding:14px;resize:vertical;margin:12px 0}:root{color-scheme:dark;scrollbar-color:#45454d #101013}
+body{background:radial-gradient(ellipse 75% 370px at 12% 0%,#30121766,transparent),#09090b;background-attachment:fixed;--red:#da2036}
+#chrome{position:sticky;top:0;z-index:10;background:#101012;border-bottom:1px solid #2a2529;height:62px;padding:0 0 0 24px;gap:4px;flex-wrap:nowrap;user-select:none;box-shadow:0 5px 25px #0003}
+#chrome .brand{gap:0;letter-spacing:-.8px;font-size:19px;margin-right:24px}
+#chrome .brand i{height:28px;width:26px;margin-right:10px}
+.brand span{color:#ff4253}
+#chrome button{display:inline-flex;align-items:center;gap:8px;color:#b9b9c3;padding:10px 13px;background:transparent;border:0}
+#chrome button:hover,#chrome .on{background:#242429;color:white}
+#chrome .on svg{color:#ff495f}
+#chrome small{font:12px Consolas,monospace;color:#898993}
+#chrome svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#chrome .controls{display:flex;height:100%;margin-left:16px;border-left:1px solid var(--line)}
+#chrome .controls button{border-radius:0;padding:0 16px}
+#chrome .controls button:last-child:hover{background:#d21b32;color:white}
+#drag{height:100%}
+main{width:min(1280px,92%);margin:0 auto}
+#page{animation:appear .16s ease-out}
+@keyframes appear{from{opacity:.55;transform:translateY(4px)}}
+h1{font-size:clamp(30px,3.8vw,48px);font-weight:730}
+h2{font-size:25px;letter-spacing:-.7px;margin:12px 0}
+.tools input{padding:13px 17px}
+input,select{border-color:#303035}
+.primary{box-shadow:inset 0 1px #ffffff20,0 3px 14px #c00b231a}
+.tile{position:relative;overflow:hidden;padding:18px 20px;gap:18px;min-height:132px;background:linear-gradient(130deg,#18181d,#101013);transition:border-color .15s,background .15s}
+.tile:hover{border-color:#a84150;background:linear-gradient(130deg,#28191e,#171315)}
+.tile .arrow{font-weight:400;line-height:1}
+.tile strong{font-size:18px;letter-spacing:-.3px;line-height:1.2}
+.tile small{font-size:12px;color:#b2b2bc}
+.tile .type{display:flex;align-items:center;gap:8px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#b1b1bc;font-weight:600}
+.type:before,.signal{content:"";width:7px;height:7px;background:#ff3b52;border-radius:50%;box-shadow:0 0 12px #fa163875}
+.tile .type:before{background:#676772;box-shadow:none}
+.tile.recent .type:before{background:#ff3b52;box-shadow:0 0 12px #fa163875}
+.tile.recent{background:linear-gradient(122deg,#24181d,#151418)}
+.tile.recent:hover{border-color:#db4454}
+article{background:#131316}
+article:hover{border-color:#434349}
+.panel{background:#141416}
+.panel p{overflow-wrap:anywhere}
+.panel .grow{min-width:220px}
+nav button.selected{border-color:#e62940}
+#runtime{line-height:1.25}
+dialog{background:linear-gradient(150deg,#1d1b20,#111114);border:1px solid #39383e;padding:28px;color:white;width:min(460px,90%);border-radius:17px;box-shadow:0 28px 80px #000b}
+dialog::backdrop{background:#030305ab;backdrop-filter:blur(5px)}
+dialog [hidden]{display:none!important}dialog p{white-space:pre-line;font-size:15px;line-height:1.65;color:#c0c0c9;max-height:43vh;overflow:auto}
+dialog input{width:100%;margin-top:8px}
+dialog label{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:12px 0;border-bottom:1px solid #33333a}
+dialog select{width:190px}
+.actions{justify-content:flex-end;margin-top:24px}
+.compact .tile{min-height:84px;gap:8px;padding:14px}
+.compact article{padding:12px}
+.compact .grid{grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:9px}
+.compact article img{height:56px;width:56px}
+.edge{position:fixed;z-index:30}
+@media(max-width:940px){#chrome .brand{margin-right:8px}#chrome small{display:none}#chrome .controls button{padding:0 12px}#chrome button{padding:10px}#chrome .controls{margin-left:0}#chrome{padding-left:15px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* feature-styles */
+</style>
+<header id="chrome">
+<div class="brand"><img src="/logo.svg" alt="Ember Mods"></div>
+<button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
+<button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
+<div class="grow" id="drag"></div>
+<button id="available" hidden></button><small>v0.6.0</small><div class="controls">
+<button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
+<button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
+<button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+</div></header>
+<dialog id="modal"><form method="dialog">
+<div class="row"><i class="signal"></i><b class="tag">EmberMods</b></div>
+<h2 id="modalTitle"></h2><p id="modalText"></p><input hidden id="response" maxlength="40" aria-label="Profile name">
+<div class="row actions"><button type="button" id="cancel">Cancel</button><button class="primary" value="ok" id="accept">Continue</button></div>
+</form></dialog>
+<dialog id="sheet"></dialog>
+<dialog id="options"><div class="prefsHead"><img src="/mark.svg" alt=""><h2>Settings</h2></div>
+<div id="prefRows"></div>
+<div class="row actions"><button id="optionsCancel">Cancel</button><button id="optionsSave" class="primary">Save settings</button></div></dialog>
+<main>
+
+<section id="page"></section></main><div role="status" id="status"></div>
+<script>
+const $=id=>document.getElementById(id), page=$('page')
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let games=[],state={},g,tab='Browse',records=[],epoch=0,limit=40,progress='',busy=false,timer,filter='',sort='Downloads'
+const library=()=>state[g.id], profile=()=>library().current, mods=()=>library().profiles[profile()]
+function win(action){window.ipc?.postMessage(action)}
+for(const button of document.querySelectorAll('[data-win]'))button.onclick=()=>win(button.dataset.win)
+$('chrome').onmousedown=e=>{if(e.button===0&&!e.target.closest('button'))win(e.detail===2?'max':'drag')}
+for(const dir of ['n','s','e','w','ne','nw','se','sw']){
+ const el=document.createElement('div')
+ el.className='edge'
+ const horiz=dir==='n'||dir==='s',vert=dir==='e'||dir==='w'
+ Object.assign(el.style,{cursor:dir+'-resize',width:horiz?'100%':vert?'4px':'8px',height:vert?'100%':horiz?'4px':'8px',[dir.includes('n')?'top':'bottom']:'0',[dir.includes('w')?'left':'right']:'0'})
+ el.onmousedown=e=>{if(e.button===0)win(dir)}
+ document.body.append(el)
+}
+function ask(title,text,yes='Continue',input=false){
+ const dialog=$('modal')
+ $('modalTitle').textContent=title;$('modalText').textContent=text;$('accept').textContent=yes
+ $('response').hidden=!input;$('response').value=''
+ $('cancel').onclick=()=>dialog.close('cancel')
+ dialog.returnValue='cancel'
+ return new Promise(resolve=>{
+ dialog.onclose=()=>resolve(dialog.returnValue==='ok'?(input?$('response').value:true):false)
+ dialog.showModal();$(input?'response':'cancel').focus()
+ })
+}
+const prefs=appPreferences
+/* feature-script */
+async function ready(){
+ const folder=library().folder
+ if(!folder)return true
+ const tokens=await api('running',{folder})
+ if(!tokens.length)return true
+ if(!await ask(g.name+' is running','Save your progress first. EmberMods can ask the game to close normally and continue once it exits.','Close game'))return false
+ note('Waiting for '+g.name+' to exit…',true)
+ await api('closeGame',{folder,tokens})
+ for(let i=0;i<30;i++){
+ await new Promise(done=>setTimeout(done,500))
+ if(!(await api('running',{folder})).length){note('');return true}
+ }
+ throw Error('The game is still open. Finish saving or close it manually, then try again.')
+}
+const names={'bepinex':'BepInEx','recursive-melonloader':'MelonLoader · Recursive','melonloader':'MelonLoader','lovely':'Lovely','godotml':'Godot Mod Loader','return-of-modding':'Return of Modding','northstar':'Northstar','shimloader':'Shimloader','gdweave':'GDWeave','umm':'Unity Mod Manager','bepisloader':'BepisLoader','rivet':'Rivet','none':'Native mods'}
+function loaderName(x){return names[x.loader]||x.loader}
+
+function note(msg,stay=false){if(sheet.open&&$('sheetStatus')){$('sheetStatus').textContent=msg;return}clearTimeout(timer);$('status').textContent=msg;if(!stay)timer=setTimeout(()=>note('',true),5500)}
+async function api(op,args={}){
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,id:g?.id,profile:g?profile():'Default',...args})})
+ const v=await r.json();if(!r.ok)throw Error(v);return v
+}
+async function run(fn){
+ if(busy)return
+ busy=true
+ try{await fn()}catch(e){note(e.message,true)}finally{busy=false}
+}
+async function save(){try{await api('save',{state})}catch(e){state=await api('load');home();throw e}}
+
+$('library').onclick=()=>run(home)
+let loaders=new Set(),bepPacks=[]
+function packs(){return records.filter(x=>loaders.has(x.key))}
+function activePack(){return Object.keys(mods()).find(key=>loaders.has(key)&&!mods()[key].off)}
+function home(){
+ $('library').classList.add('on');window.scrollTo(0,0);epoch++;g=null;records=[];note('')
+ page.innerHTML='<div class="libraryTop"><h1>Library</h1><span id="count"></span><div class="grow"></div><div class="searchBox"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg><input id="search" placeholder="Find a game…" aria-label="Search games"><kbd>Ctrl K</kbd></div></div><div class="shelf"><button data-shelf="all">All games</button><button data-shelf="recent">Recent</button><button data-shelf="favorites">Favorites</button><div class="grow"></div><select id="type" aria-label="Filter by loader"><option value="">All loaders</option></select></div><div class="grid" id="grid"></div>'
+ transition(page)
+ for(const id of [...new Set(games.map(x=>x.loader))].sort())$('type').add(new Option(names[id]||id,id))
+ function draw(){
+  const q=$('search').value.toLowerCase().trim(),fav=state.favorites||[]
+  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort((a,b)=>(libraryFilter==='recent'||prefs().order==='recent'?(state[b.id]?.last||0)-(state[a.id]?.last||0):0)||a.name.localeCompare(b.name))
+  $('count').textContent=items.length
+  document.querySelectorAll('[data-shelf]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.shelf===libraryFilter))
+  $('grid').innerHTML=items.map(x=>{
+   const starred=fav.includes(x.id),current=state[x.id]?.current
+   return '<div class="gameCard"><button class="tile" data-id="'+x.id+'">'+banner(x)+'<span class="caption"><strong>'+esc(x.name)+'</strong><small>'+esc(loaderName(x))+(current?' <i></i> '+esc(current):'')+'</small></span></button><button class="star" aria-label="Favorite '+esc(x.name)+'" aria-pressed="'+starred+'" data-star="'+x.id+'"><svg viewBox="0 0 24 24"><path d="M12 2.7l2.93 5.94 6.56.95-4.75 4.63 1.12 6.53L12 17.67l-5.86 3.08 1.12-6.53-4.75-4.63 6.56-.95Z"/></svg></button></div>'
+  }).join('')||'<div class="empty"><img src="/mark.svg" alt=""><h3>'+(q||$('type').value?'No games found':libraryFilter==='favorites'?'Star a game to keep it here':'Open a game to see it here')+'</h3></div>'
+ }
+ $('type').onchange=draw;$('search').oninput=draw
+ document.querySelectorAll('[data-shelf]').forEach(btn=>btn.onclick=()=>{libraryFilter=btn.dataset.shelf;draw();transition($('grid'))})
+ draw()
+ $('grid').onclick=e=>{const b=e.target.closest('button');if(b)run(async()=>{
+ if(b.dataset.star!==undefined){
+ const id=+b.dataset.star,fav=new Set(state.favorites||[])
+ if(fav.has(id))fav.delete(id);else fav.add(id)
+ state.favorites=[...fav];await save()
+ if(libraryFilter==='favorites')draw();else b.setAttribute('aria-pressed',String(fav.has(id)))
+ return
+ }
+ g=games[+b.dataset.id];loaders=new Set(g.packs||bepPacks);$('library').classList.remove('on');window.scrollTo(0,0);state[g.id]??={current:'Default',profiles:{Default:{}},folder:''};if(!library().folder&&!library().manualFolder&&prefs().detect==='auto')library().folder=await api("detect")||"";library().last=Date.now();await save()
+ filter='';sort=prefs().sorting;tab=prefs().landing;shell();transition(page);load()
+ })}
+}
+async function load(){
+ const token=++epoch;records=[];progress='Connecting to Thunderstore…';render()
+ try{
+ const urls=await api('index');let next=0,done=0,failed=0
+ async function worker(){
+ while(token===epoch&&next<urls.length){
+ const url=urls[next++]
+ try{const items=await api('chunk',{url});if(token!==epoch)return;for(const x of items){if(x.history)x.source=url;records.push(x)}}catch{failed++}
+ if(token!==epoch)return
+ progress=records.length.toLocaleString()+' packages · '+(++done)+' / '+urls.length+' lists'+(failed?' · '+failed+' failed, refresh to retry':'')
+ if($('progress'))$('progress').textContent=progress
+ if(done===1||done===urls.length)render()
+ }}
+ await Promise.all([worker(),worker()])
+ }catch(e){if(token===epoch){progress=e.message;render()}}
+}
+function shell(){
+ const b=g.loader!=='none'
+ page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
+ {
+ const panel=document.createElement('div')
+ panel.className='panel row wrap loaderStrip'
+ panel.innerHTML='<div class="grow"><b class="tag">' +esc(loaderName(g))+' · Windows</b><p>'+esc(library().folder||'Set your game folder in Settings')+'</p><small id="runtime"></small></div><select id="packs" aria-label="Loader pack" style="max-width:245px"></select><button id="setup" class="primary">Set up loader</button><button id="check">Check profile</button>'
+ $('body').before(panel);panel.hidden=tab==='Configs'||tab==='My mods';$('setup').hidden=$('packs').hidden=!b
+ $('setup').onclick=()=>run(async()=>{
+ const loaderKey=$('packs').value,pack=records.find(x=>x.key===loaderKey)
+ if(!pack)throw Error('Select the appropriate loader from the available game packages.')
+ if(!await install(pack.key,undefined,true))return
+ shell();await checkProfile()
+ })
+ $('check').onclick=()=>run(checkProfile)
+ runtime()
+ }
+ $('export').onclick=()=>run(exportProfile)
+ $('import').onclick=()=>run(importProfile)
+ $('profiles').onchange=e=>{if(busy){e.target.value=profile();return}run(async()=>{library().current=e.target.value;await save();shell()})}
+ $('new').onclick=()=>run(async()=>{
+ const n=(await ask('New profile','Choose a name for your new '+g.name+' profile.','Create profile',true)||'').trim();if(!n)return
+ if(!/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(n)||/^(con|nul|prn|aux|com.|lpt.)$/i.test(n)||n in library().profiles||Object.keys(library().profiles).some(x=>x.toLowerCase()===n.toLowerCase()))throw Error('Use a unique name with letters, numbers, spaces, - or _.')
+ library().profiles[n]={};library().current=n;await save();shell()
+ })
+ document.querySelectorAll('nav button').forEach(el=>el.onclick=()=>run(()=>{tab=el.textContent;filter='';shell();transition($('body'))}))
+ $('plain').onclick=()=>run(()=>launch(false))
+ $('launch').onclick=()=>run(()=>launch(true))
+ if(tab==='Settings'){settings();return}
+ if(tab==='Configs'){configs().catch(e=>note(e.message));return}
+ $('body').innerHTML='<div class="tools"><input id="query" aria-label="Find mods" placeholder="Search mods, authors and descriptions…" value="'+esc(filter)+'"><select id="sort" aria-label="Sort">'+['Downloads','Recently updated','Name'].map(x=>'<option '+(x===sort?'selected':'')+'>'+x+'</option>').join('')+'</select><button id="refresh">↻ Refresh</button></div><small id="progress"></small><div id="list"></div>'
+ $('query').oninput=e=>{filter=e.target.value;limit=+prefs().pageSize;render()}
+ $('sort').onchange=e=>{sort=e.target.value;render()}
+ $('refresh').onclick=()=>{if(!busy)load()}
+ $('list').onclick=e=>{
+ if(e.target.closest('select,option'))return
+ const b=e.target.closest('[data-op]'),row=e.target.closest('article')
+ if(b)run(()=>action(b))
+ else if(row&&!window.getSelection().toString())run(()=>details(row.dataset.key,row.querySelector('select')?.value))
+ }
+ limit=+prefs().pageSize;render()
+}
+function runtime(){
+ if(!$('runtime'))return
+ if(g.loader==='none'){$('runtime').textContent='This game loads mods directly.';return}
+ const items=packs(),selected=$('packs').value||activePack()||(g.loader==='bepisloader'?'ResoniteModding-BepisLoader':'')
+ $('packs').innerHTML=(items.length!==1?'<option value="">'+(items.length?'Choose a pack':'No pack loaded')+'</option>':'')+items.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.key)+'</option>').join('')
+ if(items.some(x=>x.key===selected))$('packs').value=selected
+ $('setup').disabled=!items.length
+ $('runtime').textContent=activePack()?mods()[activePack()].full+' · Check profile before playing':'Set up a loader or download a mod that includes one.'
+}
+async function checkProfile(){
+ if(!library().folder){tab='Settings';shell();throw Error('Enter the folder containing '+g.exe[0]+'.')}
+ if(!await ready())return
+ note('Building and checking the profile…',true)
+ const result=await api('check',{folder:library().folder,mods:mods()})
+ $('runtime').textContent='Profile ready · '+result
+ note('Profile ready · '+result)
+}
+async function launch(modded){
+ const folder=library().folder
+ if(!folder&&(modded||!g.steam)){tab='Settings';shell();note('Save your game folder first.');return}
+ if(!await ready())return
+ note('Preparing launch…',true);await api(modded?'launch':folder?'plain':'steam',{folder,mods:mods()});note('Launch requested')
+}
+function render(){
+ runtime();if(!$('list')||$('list').querySelector('select:focus'))return
+ const mine=tab==='My mods'
+ const map=mine?new Map(records.map(x=>[x.key,x])):null
+ const all=mine?Object.entries(mods()).map(([k,m])=>map.get(k)||{...m,key:k,versions:[]}):records
+ const items=all.filter(x=>!filter||(x.key+' '+x.description).toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>sort==='Name'?a.name.localeCompare(b.name):sort==='Downloads'?b.downloads-a.downloads:b.updated.localeCompare(a.updated))
+ $('progress').textContent=mine?items.length+' in this profile · Changes apply on next modded launch':progress
+ $('list').innerHTML=items.slice(0,limit).map(x=>{
+ const m=mods()[x.key],latest=x.versions[0]?.[0]
+ const url='<button class="modTitle">'+esc(x.name)+'</button>'
+ return '<article data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':x.history?'<button data-op="history" title="View versions">v'+esc(latest)+' ▾</button>':'<select class="version" aria-label="Version">'+x.versions.map(v=>'<option>'+esc(v[0])+'</option>').join('')+'</select>')+(!mine||latest&&latest!==m.version?'<button class="primary" data-op="get">'+(mine?'Update':'Download')+'</button>':'')+'</article>'
+ }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download packages from Browse to add them here.</p>':'')
+}
+async function action(b){
+ const op=b.dataset.op;if(op==='more'){limit+=+prefs().pageSize;render();return}
+ const row=b.closest('article'),key=row.dataset.key,list=mods()
+ if(op==='history')return details(key)
+ if(op==='toggle'){
+ if(list[key].off&&loaders.has(key)&&g.loader!=='bepisloader'&&activePack())throw Error('Disable the current loader first, or use a separate profile.')
+ list[key].off=!list[key].off
+ }
+ if(op==='delete'){if(!await ask('Remove mod?',key+' will be removed from this profile. The downloaded ZIP will stay on disk.','Remove'))return;delete list[key]}
+ if(op==='get'){await install(key,row.querySelector('select')?.value,false);return}
+ await save();render()
+}
+async function install(key,version,setup){
+ const list=mods()
+ const map=new Map(records.map(x=>[x.key,x])),plan=new Map()
+ async function add(k,version){
+ if(plan.has(k))return
+ const x=map.get(k),available=x&&version&&x.history&&version!==x.versions[0][0]?await historyFor(x):x?.versions,v=available?.find(v=>!version||v[0]===version)
+ if(!v)throw Error('Missing '+k+' '+version+'. Wait for all lists to finish or refresh.')
+ const {versions,source,history,...meta}=x
+ plan.set(k,{...meta,description:v[5]||meta.description,version:v[0],full:k+'-'+v[0],deps:v[1],size:v[2]})
+
+ for(const d of v[1]){
+ const i=d.lastIndexOf('-'),name=d.slice(0,i)
+ if(!list[name]||list[name].off)await add(name,loaders.has(name)?undefined:d.slice(i+1))
+ }}
+ await add(key,version)
+ if(g.loader==='bepisloader'&&!list['ResoniteModding-BepisLoader']&&map.has('ResoniteModding-BepisLoader'))await add('ResoniteModding-BepisLoader')
+ if(!activePack()&&![...plan.keys()].some(k=>loaders.has(k))&&packs().length===1)await add(packs()[0].key)
+ const needed=[...plan.keys()].filter(k=>loaders.has(k))
+ if(g.loader!=='bepisloader'&&(needed.length>1||!setup&&needed.length&&activePack()&&activePack()!==needed[0]))throw Error('Conflicting loaders. Select a compatible pack or use a separate profile.')
+ if((plan.size>1||prefs().confirm==='always')&&!await ask('Add '+plan.size+' packages?',(Array.from(plan.values()).reduce((a,x)=>a+x.size,0)/1048576).toFixed(1)+' MB · '+profile()+'\n\n'+[...plan.keys()].slice(0,12).join('\n')+(plan.size>12?'\n…':''),'Download'))return false
+ if(setup&&plan.size===1&&list[key]?.full===plan.get(key).full&&!list[key].off)return true
+ let i=0
+ for(const m of plan.values()){note('Downloading '+(++i)+' / '+plan.size+' · '+m.name,true);await api('download',{full:m.full})}
+ if(setup&&g.loader!=='bepisloader')for(const k of Object.keys(list))if(loaders.has(k)&&k!==key)list[k].off=true
+ Object.assign(list,Object.fromEntries(plan));note('Added to '+profile())
+ await save();render();return true
+}
+run(async()=>{games=await api('games');bepPacks=await api('loaders');state=await api('load');styleApp();home();beginChecks()})
+</script></html>
+

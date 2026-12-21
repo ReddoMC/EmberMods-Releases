@@ -1,0 +1,450 @@
+const sheet=$('sheet')
+function openSheet(title,subtitle,content,actions=''){
+ sheet.innerHTML='<div class="sheetHead"><div class="grow"><b class="tag">'+esc(subtitle)+'</b><h2>'+esc(title)+'</h2></div><button id="dismiss" aria-label="Close">✕</button></div><div class="sheetBody">'+content+'</div><div id="sheetStatus" role="status"></div><div class="sheetFoot">'+actions+'</div>'
+ $('dismiss').onclick=()=>{if(!busy)sheet.close()}
+ sheet.oncancel=e=>{if(busy)e.preventDefault()}
+ if(!sheet.open)sheet.showModal();transition(sheet.querySelector('.sheetBody'))
+}
+function submitSheet(task){
+ return ()=>run(async()=>{
+  $('sheetStatus').textContent=''
+  await task()
+ })
+}
+function chooseFiles(files){
+ return files.length?'<div class="row"><label><input id="allFiles" type="checkbox" checked> Include all configuration files</label><small>'+files.length+' files</small></div><div class="fileList">'+files.map(f=>'<label><input class="cfgCheck" type="checkbox" checked value="'+esc(f)+'">'+esc(f)+'</label>').join('')+'</div><p>Review files for private values such as passwords or server tokens before sharing.</p>':'<p>No configuration files found. Some mods create them after the first launch.</p>'
+}
+function fileSelection(){
+ if($('allFiles'))$('allFiles').onchange=e=>document.querySelectorAll('.cfgCheck').forEach(c=>c.checked=e.target.checked)
+}
+function selectedFiles(){return [...document.querySelectorAll('.cfgCheck:checked')].map(c=>c.value)}
+async function exportProfile(){
+ const files=await api('configs')
+ openSheet('Share '+profile(),g.name+' / Export',
+ '<div class="formats"><button data-format="r2z" class="selected"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button><button data-format="zip"><strong>Ember Mods</strong><small>Local .ember.zip</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
+ '<button id="exportNow" class="primary">Save .r2z file</button>')
+ fileSelection()
+ let format='r2z'
+ function select(next){
+  format=next
+  document.querySelectorAll('[data-format]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.format===format))
+  $('method').textContent=format==='code'?'This uploads the package list and selected configs to Thunderstore. Anyone with the code can download them. Remove sensitive files first.':format==='r2z'?'Send this file to a friend. In r2modman, select the same game and import a local profile.':'Create a local ZIP for another Ember Mods user. No data will be uploaded.'
+  $('exportNow').textContent=format==='code'?'Upload and create code':format==='r2z'?'Save .r2z file':'Save ZIP'
+ }
+ document.querySelectorAll('[data-format]').forEach(btn=>btn.onclick=()=>{if(!busy)select(btn.dataset.format)})
+ select(format)
+ $('exportNow').onclick=submitSheet(async()=>{
+  $('sheetStatus').textContent=format==='code'?'Creating profile code…':'Choose where to save your profile.'
+  const result=await api('export',{format,publish:format==='code',files:selectedFiles(),mods:mods()})
+  $('sheetStatus').textContent=''
+  if(!result)return
+  if(format!=='code'){sheet.close();note('Saved '+result);return}
+  openSheet('Profile code ready',g.name+' / '+profile(),'<p>Send this code to your friends. In r2modman, choose this game, then Import / Update and select the profile code option.</p><input class="codeBox" id="shareKey" readonly aria-label="Profile code" value="'+esc(result)+'"><p>Anyone with this code can access the shared profile.</p>','<button id="copyKey" class="primary">Copy code</button>')
+  $('copyKey').onclick=async()=>{
+   $('shareKey').select()
+   try{await navigator.clipboard.writeText(result);$('copyKey').textContent='Copied'}catch{$('sheetStatus').textContent='Press Ctrl+C to copy the selected code.'}
+  }
+ })
+}
+async function importProfile(){
+ openSheet('Import profile',g.name,
+ '<button class="pickFile" id="chooseArchive"><strong>Choose a profile file</strong><small>r2modman .r2z or Ember Mods .ember.zip</small></button><div class="divider">or paste a profile code</div><input id="codeInput" class="codeBox" maxlength="64" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" aria-label="r2modman profile code"><p>Choose the same game as your friend. Your current profiles stay intact.</p>',
+ '<button id="resolveCode" class="primary">Review code</button>')
+ $('chooseArchive').onclick=submitSheet(()=>reviewImport())
+ $('resolveCode').onclick=submitSheet(async()=>{
+  const code=$('codeInput').value.trim()
+  if(!/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(code))throw Error('Enter a complete profile code.')
+  $('sheetStatus').textContent='Retrieving profile from Thunderstore…'
+  await reviewImport(code)
+ })
+ $('codeInput').onkeydown=e=>{if(e.key==='Enter')$('resolveCode').click()}
+}
+async function reviewImport(code){
+ const info=await api('previewImport',code?{code}:{})
+ if(!info)return
+ let base=info.profile.replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,32)||'Imported'
+ if(!/^[a-z0-9]/i.test(base))base='Imported'
+ const exists=n=>n in library().profiles||Object.keys(library().profiles).some(x=>x.toLowerCase()===n.toLowerCase())
+ let n=base,i=2
+ while(exists(n))n=base+' '+i++
+ openSheet('Import profile',g.name+' / '+info.mods.length+' packages',
+ (info.r2?'<p>r2modman files do not specify a game. Check that this profile is for <strong>'+esc(g.name)+'</strong>.</p>':'')+(info.skipped?'<p>'+Number(info.skipped)+' unsupported files outside the selected loader’s configuration were skipped.</p>':'')+'<label>New profile name<input id="importName" maxlength="40" value="'+esc(n)+'"></label><p>Only import files from people you trust. Missing packages will be downloaded. No game will be launched.</p><details><summary>Review packages</summary><div class="fileList">'+info.mods.map(m=>'<div>'+esc(m.full)+(m.enabled?'':' · Disabled')+'</div>').join('')+'</div></details>'+chooseFiles(info.files),
+ '<button class="primary" id="importNow">Import into new profile</button>')
+ fileSelection()
+ $('importNow').onclick=submitSheet(async()=>{
+  const newName=$('importName').value.trim(),files=selectedFiles()
+  if(exists(newName)||!/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(newName)||/^(con|nul|prn|aux|com\d|lpt\d)$/i.test(newName))throw Error('Choose a unique profile name using letters, numbers, spaces, - or _.')
+  let count=0
+  for(const entry of info.mods){
+   $('sheetStatus').textContent='Restoring '+(++count)+' / '+info.mods.length+' · '+entry.full
+   await api('download',{full:entry.full})
+  }
+  state=await api('commitImport',{newName,files})
+  sheet.close();tab='My mods';filter='';shell();note('Imported '+newName)
+ })
+}
+
+async function configs(){
+ const container=$('body')
+ container.innerHTML='<div class="tools"><input type="search" id="cfgSearch" placeholder="Find a config file…" aria-label="Filter configuration files"><button id="cfgFolder">Open folder ↗</button><button id="rescan">Refresh</button></div><small>Choose a file to edit. Saving backs up the previous version.</small><div id="cfgList"></div>'
+ $('cfgFolder').onclick=()=>run(()=>api('config'))
+ $('rescan').onclick=()=>run(configs)
+ const files=await api('configs')
+ if(container!==$('body'))return
+ function draw(){
+  const q=$('cfgSearch').value.toLowerCase()
+  $('cfgList').innerHTML=files.filter(f=>f.toLowerCase().includes(q)).map(f=>'<button class="configRow" data-file="'+esc(f)+'"><b class="tag">'+esc(f.split('.').pop())+'</b><span class="grow">'+esc(f)+'</span><span class="arrow">Edit →</span></button>').join('')||'<div class="center"><h3>'+(files.length?'No matching files':'No configuration files yet')+'</h3><p>'+(files.length?'Try another search.':'Launch your modded game once and refresh after it closes. Files up to 1 MiB appear here.')+'</p></div>'
+ }
+ $('cfgSearch').oninput=draw;draw()
+ $('cfgList').onclick=e=>{const b=e.target.closest('[data-file]');if(b)run(()=>editor(b.dataset.file))}
+}
+
+// Keep original text offsets so comments, formatting and unknown settings survive edits.
+function settingsIn(file,text){
+ const fields=[]
+ if(/\.json$/i.test(file)){
+  JSON.parse(text.replace(/^\uFEFF/,''))
+  const rx=/("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*"|true|false|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=\s*[,}])/g
+  for(const m of text.matchAll(rx)){
+   const value=JSON.parse(m[2]),end=m.index+m[0].length
+   fields.push({key:JSON.parse(m[1]),value:String(value),type:typeof value,group:'JSON',start:end-m[2].length,end,encode:v=>JSON.stringify(typeof value==='string'?v:typeof value==='boolean'?v==='true':Number(v))})
+  }
+  return fields
+ }
+ if(!/\.(cfg|ini|properties|conf|toml)$/i.test(file))return []
+ let section='General',notes=[]
+ for(const m of text.matchAll(/[^\r\n]+/g)){
+  const line=m[0],trim=line.trim()
+  if(trim.startsWith('[')){section=trim.replace(/^\[+|\]+.*$/g,'');notes=[];continue}
+  if(/^[#;]/.test(trim)){notes.push(trim.replace(/^[#;]+\s*/,''));continue}
+  const pair=line.match(/^(\s*([^=]+?)\s*=\s*)(.*)$/)
+  if(!pair){notes=[];continue}
+  const key=pair[2].trim()
+  let raw=pair[3].trimEnd(),quote=''
+  const quoted=raw.match(/^("(?:[^"\\]|\\.)*"|'[^']*')\s*(?:[#;].*)?$/)
+  if(quoted){raw=quoted[1];quote=raw[0]}
+  else raw=raw.replace(/\s+[#;].*$/,'').trimEnd()
+  const meta=label=>notes.find(n=>n.toLowerCase().startsWith(label+':'))?.split(':').slice(1).join(':').trim()
+  const values=meta('acceptable values')?.split(',').map(x=>x.trim())
+  const bounds=meta('acceptable value range')?.match(/from\s+([-+.\de]+)\s+to\s+([-+.\de]+)/i)
+  const typeName=meta('setting type')||''
+  const value=quote?raw.slice(1,-1):raw
+  let type='string'
+  if(values?.length)type='choice'
+  else if(!quote&&/^(true|false)$/i.test(value))type='boolean'
+  else if(!quote&&!/string/i.test(typeName)&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value))type='number'
+  const start=m.index+pair[1].length
+  const description=notes.filter(x=>!(/^(setting type|default value|acceptable values|acceptable value range|settings file|plugin guid)/i.test(x))).join(' ')
+  fields.push({key,group:section,value,type,values,description,def:meta('default value'),bounds,typeName,start,end:start+raw.length,encode:v=>quote+v+quote})
+  notes=[]
+ }
+ return fields
+}
+function control(f,i){
+ const id='field'+i
+ if(f.type==='boolean')return '<label class="switch"><input id="'+id+'" type="checkbox" '+(f.value.toLowerCase()==='true'?'checked':'')+'><span></span></label>'
+ if(f.type==='choice')return '<select id="'+id+'">'+[...new Set([f.value,...f.values])].map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select>'
+ const limits=f.bounds?' min="'+esc(f.bounds[1])+'" max="'+esc(f.bounds[2])+'"':''
+ return '<input id="'+id+'" value="'+esc(f.value)+'" '+(f.type==='number'?'type="number" step="'+(/int|byte/i.test(f.typeName)?'1':'any')+'" required'+limits:'type="text"')+'>'
+}
+async function editor(file){
+ const original=await api('readCfg',{file})
+ let text=original,fields=[],raw=false
+ openSheet(file,profile()+' / Config editor','<div class="tools"><input id="findSetting" type="search" aria-label="Search settings" placeholder="Search settings…"><button id="mode"></button></div><div id="fields"></div><textarea hidden spellcheck="false" id="code" aria-label="Config text"></textarea>',
+ '<button id="revert">Discard edits</button><button class="primary" id="write">Save changes</button>')
+ function draw(){
+  try{fields=settingsIn(file,text)}catch{fields=[]}
+  raw=raw||!fields.length||fields.length>1000
+  $('mode').textContent=raw?'Edit values':'Raw text'
+  $('mode').disabled=raw&&(!fields.length||fields.length>1000)
+  $('findSetting').hidden=raw;$('findSetting').value=''
+  $('code').hidden=!raw;$('fields').hidden=raw
+  if(raw){$('code').value=text;return}
+  $('fields').innerHTML=fields.map((f,i)=>'<div class="setting"><div class="grow"><small>'+esc(f.group)+'</small><label for="field'+i+'">'+esc(f.key)+'</label>'+(f.description?'<p>'+esc(f.description)+'</p>':'')+(f.bounds?'<small>Range '+esc(f.bounds[1])+' – '+esc(f.bounds[2])+'</small>':'')+'</div><div class="value">'+control(f,i)+(f.def!==undefined?'<button class="reset" data-reset="'+i+'" title="Restore default">Default · '+esc(f.def)+'</button>':'')+'</div></div>').join('')
+ }
+ $('fields').onclick=e=>{
+  const i=e.target.dataset.reset;if(i===undefined)return
+  const el=$('field'+i),v=fields[i].def
+  if(el.type==='checkbox')el.checked=v.toLowerCase()==='true';else el.value=v
+ }
+ $('findSetting').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.setting').forEach((el,i)=>el.hidden=![fields[i].key,fields[i].group,fields[i].description].join(' ').toLowerCase().includes(q))}
+ function collect(){
+  if(raw){
+   const code=$('code').value
+   if(code===text.replace(/\r\n?/g,'\n'))return text
+   return text.includes('\r\n')?code.replace(/\n/g,'\r\n'):code
+  }
+  let output='',cursor=0
+  fields.forEach((f,i)=>{
+   const el=$('field'+i)
+   if(!el.checkValidity()){el.closest('.setting').hidden=false;el.reportValidity();throw Error('Check the value for '+f.key)}
+   let v=el.type==='checkbox'?String(el.checked):el.value
+   if(el.type==='checkbox'&&f.value==='True'||el.type==='checkbox'&&f.value==='False')v=v[0].toUpperCase()+v.slice(1)
+   if(v===f.value||el.type==='checkbox'&&v.toLowerCase()===f.value.toLowerCase())return
+   output+=text.slice(cursor,f.start)+f.encode(v);cursor=f.end
+  })
+  return output+text.slice(cursor)
+ }
+ $('mode').onclick=submitSheet(async()=>{text=collect();raw=!raw;draw()})
+ $('revert').onclick=()=>{text=original;raw=false;draw()}
+ $('write').onclick=submitSheet(async()=>{
+  const body=collect()
+  if(body===original){sheet.close();return}
+  if(/\.json$/i.test(file))JSON.parse(body.replace(/^\uFEFF/,''))
+  if(!await ready())return
+  await api('writeCfg',{file,original,body,folder:library().folder})
+  sheet.close();note('Saved '+file+' and backed up the previous version.')
+ })
+ draw()
+}
+
+const palettes={
+ red:['Ember','#f23838','#0c0c0e','#19191c'],
+ violet:['Iris','#9574ff','#100e17','#1f1b2b'],
+ blue:['Lagoon','#4aabff','#08111a','#122130'],
+ green:['Grove','#3fca95','#0a1210','#172622'],
+ orange:['Copper','#ff8b45','#18110f','#291f1b']
+}
+function appPreferences(){
+ const base={updates:'auto',density:'comfortable',order:'recent',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner'}
+ const p={...base,...state.preferences},colors=palettes[p.accent]||palettes.red
+ return {primary:colors[1],canvas:colors[2],surface:colors[3],...p}
+}
+const options={
+ updates:['Check for updates',{auto:'Automatically',manual:'Manually'}],
+ density:['Spacing',{comfortable:'Relaxed',compact:'Compact'}],
+ scale:['Interface size',{'90':'90%','100':'100%','110':'110%','120':'120%'}],
+ art:['Library artwork',{banner:'Wide banners',cover:'Local covers',plain:'Text only'}],
+ motion:['Transitions',{auto:'Follow Windows',off:'Reduced motion'}],
+ icons:['Mod images',{show:'Show images',hide:'Hide images'}],
+ order:['Library order',{recent:'Recently opened',abc:'Alphabetical'}],
+ landing:['Open games to',{'Browse':'Browse','My mods':'My mods','Configs':'Configs','Settings':'Settings'}],
+ sorting:['Sort mods by',{Downloads:'Downloads','Recently updated':'Recently updated',Name:'Name'}],
+ pageSize:['Mods per page',{'20':'20','40':'40','80':'80','120':'120'}],
+ detect:['Game folders',{auto:'Detect Steam folders',manual:'Choose manually'}],
+ confirm:['Confirm downloads',{multiple:'Multiple packages',always:'Every download'}]
+}
+function lum(hex){
+ const [r,g,b]=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+ return .2126*r+.7152*g+.0722*b
+}
+function styleApp(p=prefs()){
+ const root=document.documentElement
+ for(const [k,v] of Object.entries({accent:p.primary,canvas:p.canvas,surface:p.surface,contrast:lum(p.primary)>.235?'#09090b':'white'}))root.style.setProperty('--'+k,v)
+ root.style.setProperty('--tint','color-mix(in srgb,var(--accent) '+(lum(p.primary)<.13?'60%':'85%')+',white)')
+ $('page').style.zoom=Number(p.scale)/100
+ document.body.classList.toggle('compact',p.density==='compact')
+ document.body.classList.toggle('noArtwork',p.icons==='hide')
+ document.body.classList.toggle('still',p.motion==='off')
+ document.body.dataset.art=p.art
+}
+const colorFields={primary:'Accent',canvas:'Background',surface:'Panels'}
+let draft
+function previewTheme(){
+ styleApp(draft)
+ const low=lum(draft.canvas)>.19||lum(draft.surface)>.19
+ $('contrastWarning').textContent=low?'Choose darker panels and background for readable white text.':''
+ $('optionsSave').disabled=low
+ $('pref-accent').value=draft.accent
+ document.querySelectorAll('[data-palette]').forEach(x=>x.classList.toggle('chosen',draft.accent===x.dataset.palette))
+}
+function showColors(){
+ for(const id of Object.keys(colorFields)){
+  $('color-'+id).value=draft[id]
+  $('hex-'+id).value=draft[id].toUpperCase()
+ }
+ previewTheme()
+}
+function choosePalette(id){
+ const [,primary,canvas,surface]=palettes[id]
+ Object.assign(draft,{accent:id,primary,canvas,surface});showColors()
+}
+$('settings').onclick=()=>{
+ if(busy)return
+ draft=prefs()
+ const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['art','density','motion','scale','icons'].map(selectRow).join('')+'</div></div><div id="behavior" hidden>'+['order','landing','sorting','pageSize','detect','confirm'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.6.0</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ updatePanel()
+ for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
+  for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}
+ }
+ for(const btn of document.querySelectorAll('[data-palette]'))btn.onclick=()=>choosePalette(btn.dataset.palette)
+ $('themeReset').onclick=()=>choosePalette('red')
+ for(const id of Object.keys(colorFields)){
+  const color=$('color-'+id),hex=$('hex-'+id)
+  color.oninput=()=>{draft[id]=color.value;draft.accent='custom';hex.value=color.value.toUpperCase();previewTheme()}
+  hex.oninput=()=>{if(/^#?[0-9a-f]{6}$/i.test(hex.value)){draft[id]=color.value='#'+hex.value.replace('#','');draft.accent='custom';previewTheme()}}
+  hex.onblur=()=>hex.value=draft[id].toUpperCase()
+ }
+ for(const id of Object.keys(options))$('pref-'+id).onchange=e=>{draft[id]=e.target.value;previewTheme()}
+ showColors()
+ $('options').showModal()
+}
+$('options').onclose=()=>styleApp()
+$('optionsCancel').onclick=()=>$('options').close()
+$('optionsSave').onclick=()=>run(async()=>{
+ if(palettes[$('pref-accent').value]&&draft.accent!==$('pref-accent').value)choosePalette($('pref-accent').value)
+ for(const id of Object.keys(options))draft[id]=$('pref-'+id).value
+ state.preferences={...draft};$('options').close();await save();styleApp()
+ sort=prefs().sorting;limit=+prefs().pageSize
+ if(!g)home();else if($('sort')){$('sort').value=sort;render()}
+ note('Settings saved')
+})
+function steamArtwork(x){
+ const id=({26:'227860',81:'1237970',103:'632360',144:'892970'})[x.id]||x.steam
+ return id&&/^\d+$/.test(id)?'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'+id+'/header.jpg':''
+}
+function banner(x){
+ if(prefs().art==='plain')return ''
+ const url=prefs().art==='banner'&&steamArtwork(x)
+ return '<span class="art"><img class="localArt" loading="lazy" decoding="async" alt="" src="/cover/'+x.id+'">'+(url?'<img class="wideArt" referrerpolicy="no-referrer" loading="lazy" decoding="async" alt="" src="'+url+'">':'')+'</span>'
+}
+document.addEventListener('load',e=>{if(e.target.classList?.contains('wideArt'))e.target.classList.add('loaded')},true)
+function transition(el){
+ if(el?.animate&&!document.body.classList.contains('still')&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+ el.animate([{opacity:.3,transform:'translateY(7px)'},{opacity:1,transform:'none'}],{duration:225,easing:'cubic-bezier(.2,.8,.2,1)'})
+}
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){
+  e.preventDefault();($('query')||$('search')||$('cfgSearch'))?.focus()
+ }
+})
+let libraryFilter='all'
+function settings(){
+ $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.</p><div class="row wrap"><button id="config">Open config folder ↗</button><button id="remove">Remove managed loader</button></div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
+ $('folder').value=library().folder
+ $('browseDir').onclick=()=>run(async()=>{
+  const result=await api('browseFolder',{folder:$('folder').value})
+  if(result)$('folder').value=result
+ })
+ if($('detectFolder'))$('detectFolder').onclick=()=>run(async()=>{
+  const path=await api('detect')
+  if(!path)throw Error('Steam folder not found. Use Browse to choose the installation.')
+  $('folder').value=path
+ })
+ $('save').onclick=()=>run(async()=>{
+  const folder=await api('validateFolder',{folder:$('folder').value})
+  library().folder=folder;library().manualFolder=true;await save();shell();note(folder?'Game folder saved':'Game folder cleared')
+ })
+ $('config').onclick=()=>run(()=>api('config'))
+ $('remove').onclick=()=>run(async()=>{
+  if(await ask('Remove loader files?','Remove matching EmberMods files from the game folder? Your profile and downloads will stay here.','Remove')&&await ready()){
+   await api('remove',{folder:library().folder});note('Managed loader removed')
+  }
+ })
+}
+const dateLabel=v=>v&&!isNaN(Date.parse(v))?new Date(v).toLocaleDateString():'—'
+const bytesLabel=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'
+async function details(key,requested){
+ const found=records.find(x=>x.key===key),installed=mods()[key],x=found||installed
+ if(!x)return
+ let versions=found?.versions||[[installed.version,installed.deps,installed.size,installed.updated,installed.downloads,installed.description]]
+ if(found?.history){
+ try{versions=await historyFor(found)}catch{note('Older versions unavailable. Showing the latest release.')}
+ }
+ const external=String(x.url).startsWith('https://thunderstore.io/')?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">Thunderstore ↗</a>':''
+ openSheet(x.name,'Package / '+x.owner,
+ '<div class="row overview"><img alt="" src="'+esc(x.icon)+'"><div class="grow"><p id="summary"></p><small>'+countIcon(x.downloads)+' · Updated '+dateLabel(x.updated)+(x.rating!=null?' · '+Number(x.rating).toLocaleString()+' ratings':'')+'</small><div class="badges">'+(x.categories||[]).map(c=>'<span>'+esc(c)+'</span>').join('')+'</div></div></div><div class="row wrap release"><select id="release" aria-label="Release version">'+versions.map(v=>'<option value="'+esc(v[0])+'">v'+esc(v[0])+'</option>').join('')+'</select><small id="releaseFacts"></small></div><details id="depends"><summary></summary><div id="requirements"></div></details><div class="markdown" id="readme"></div>',
+ external+'<span class="grow"></span><small id="installed"></small>'+(found?'<button id="detailInstall" class="primary">Download</button>':''))
+ if(versions.some(v=>v[0]===requested))$('release').value=requested
+ $('installed').textContent=installed?'In profile · v'+installed.version+(installed.off?' · Disabled':''):''
+ const readme=$('readme')
+ let request=0
+ async function showVersion(){
+  const seq=++request
+  const [v,deps,size,created,downloads,summary]=versions.find(y=>y[0]===$('release').value)
+  $('summary').textContent=summary||x.description
+  $('releaseFacts').innerHTML=esc([dateLabel(created),size?bytesLabel(size):''].filter(Boolean).join(' · '))+(downloads!=null?' · '+countIcon(downloads):'')
+  $('depends').querySelector('summary').textContent=deps.length+' dependencies'
+  $('requirements').innerHTML=deps.map(d=>{
+   const part=d.lastIndexOf('-'),k=d.slice(0,part),current=mods()[k]
+   return '<button data-package="'+esc(k)+'" data-version="'+esc(d.slice(part+1))+'" '+(records.some(x=>x.key===k)?'':'disabled')+'>'+esc(d)+'<small>'+(current?(current.off?'Disabled':'In profile · '+esc(current.version)):'')+'</small></button>'
+  }).join('')
+  if($('detailInstall')){
+   $('detailInstall').disabled=installed?.version===v&&!installed.off
+   $('detailInstall').textContent=installed?.version===v?(installed.off?'Enable version':'Installed'):installed?'Switch to v'+v:'Download v'+v
+  }
+  readme.textContent='Loading release notes and instructions…'
+  try{
+   const html=await api('readme',{full:key+'-'+v})
+   if(seq===request)readme.innerHTML=html||'<p>No README supplied for this version.</p>'
+  }catch{if(seq===request)readme.textContent='The README is unavailable for this release. You can still review the version, description and dependencies here.'}
+ }
+ $('requirements').onclick=e=>{const btn=e.target.closest('button');if(btn&&!busy)run(()=>details(btn.dataset.package,btn.dataset.version))}
+ $('release').onchange=showVersion
+ if($('detailInstall'))$('detailInstall').onclick=submitSheet(async()=>{
+  const v=$('release').value
+  if(await install(key,v,false)){sheet.close();note('Added '+key+' v'+v+' to '+profile())}
+ })
+ showVersion()
+}
+
+function countIcon(number){
+ const value=Number(number).toLocaleString()
+ return '<span class="downloadsCount" title="'+value+' downloads" aria-label="'+value+' downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>'+value+'</span>'
+}
+const sequence=['arrowup','arrowup','arrowdown','arrowdown','arrowleft','arrowright','arrowleft','arrowright','b','a']
+let entered=[],song=null
+function stopSong(){
+ const old=song;song=null
+ if(old){old.pause();old.removeAttribute('src');old.load()}
+}
+document.addEventListener('keydown',e=>{
+ if(e.repeat||e.isComposing)return
+ if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable=true]')){entered=[];return}
+ entered.push(e.key.toLowerCase())
+ while(entered.length&&entered.some((k,i)=>k!==sequence[i]))entered.shift()
+ if(entered.length!==sequence.length)return
+ entered=[]
+ if(song){stopSong();return}
+ const audio=new Audio('/sound.mp3')
+ song=audio
+ audio.onended=()=>{if(song===audio)stopSong()}
+ audio.play().catch(()=>{if(song===audio){stopSong();note('Audio playback unavailable.')}})
+})
+let updateInfo=null,checking=false,lastCheck='Updates are checked automatically at startup and every six hours.',applying=false
+function refreshUpdates(){
+ const btn=$('available')
+ btn.hidden=!updateInfo?.available
+ if(updateInfo?.available)btn.textContent='Update · '+updateInfo.version
+ if(!$('updateStatus'))return
+ $('updateStatus').textContent=lastCheck
+ $('checkUpdate').disabled=checking||applying
+ $('installUpdate').hidden=!updateInfo?.available
+ $('installUpdate').disabled=applying
+}
+async function checkUpdate(){
+ if(checking||applying)return
+ checking=true;lastCheck='Checking GitHub Releases…';refreshUpdates()
+ try{
+  updateInfo=await api('checkUpdate')
+  lastCheck=updateInfo.available?'Version '+updateInfo.version+' is available.':'You’re up to date · v'+updateInfo.current
+ }catch(e){lastCheck=e.message}
+ finally{checking=false;refreshUpdates()}
+}
+function beginChecks(){
+ if(!window.ipc)return
+ if(prefs().updates!=='manual')setTimeout(checkUpdate,2500)
+ setInterval(()=>{if(prefs().updates!=='manual')checkUpdate()},6*60*60*1000)
+}
+async function applyUpdate(){
+ if(!updateInfo?.available||applying)return
+ const version=updateInfo.version
+ if(!await ask('Install Ember Mods '+version+'?','The app will verify the signed release, start Windows Installer and close. Reopen Ember Mods from Start after setup finishes. Your profiles will stay in place.','Install update'))return
+ applying=true;lastCheck='Downloading and verifying the installer…';refreshUpdates()
+ try{
+  await api('installUpdate',{version,confirmed:true})
+  win('close')
+ }catch(e){applying=false;lastCheck=e.message;refreshUpdates();if(!$('options').open)note(e.message,true)}
+}
+$('available').onclick=()=>run(applyUpdate)
+function updatePanel(){
+ $('downloads').onclick=()=>run(()=>api('downloads'))
+ $('checkUpdate').onclick=checkUpdate
+ $('installUpdate').onclick=()=>run(applyUpdate)
+ refreshUpdates()
+}
+async function historyFor(x){
+ if(!x.history)return x.versions
+ return api('versions',{key:x.key,url:x.source})
+}

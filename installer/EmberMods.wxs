@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Ember Mods" Manufacturer="Ember Mods" Language="1033"
+           Version="$(var.Version)" UpgradeCode="{8CE05628-2B37-4E2F-91D1-856F79704DB2}">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Ember Mods is already installed."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Binary Id="Ember.ico" SourceFile="src\assets\ember-mods-icon.ico"/><Icon Id="Ember.ico" SourceFile="src\assets\ember-mods-icon.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="Ember.ico"/>
+    <Property Id="WEBVIEWMACHINE">
+      <RegistrySearch Id="WebviewMachine" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Win64="no"/>
+    </Property>
+    <Property Id="WEBVIEWUSER">
+      <RegistrySearch Id="WebviewUser" Root="HKCU" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Win64="no"/>
+    </Property>
+    <Condition Message="Install the Microsoft Edge WebView2 Evergreen Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ and then reopen this installer.">Installed OR WEBVIEWMACHINE OR WEBVIEWUSER</Condition>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        
+          <Directory Id="INSTALLFOLDER" Name="EmberModsApp">
+            <Component Id="Application" Guid="{774B3AA8-5253-4844-AC33-C24A25B88AB4}" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\EmberMods\Setup" Name="Version" Value="$(var.Version)" Type="string" KeyPath="yes"/>
+              <File Id="EmberExe" Source="$(var.Source)\EmberMods.exe"/>
+              <File Id="WebViewLoader" Source="$(var.Source)\WebView2Loader.dll"/>
+              <File Id="Readme" Source="$(var.Source)\README.txt"/>
+              <File Id="FontLicense" Source="$(var.Source)\Poppins-LICENSE.txt"/>
+              <File Id="CatalogLicense" Source="$(var.Source)\LICENSE-catalog.txt"/>
+              <RemoveFolder Id="RemoveAppDir" On="uninstall"/>
+            </Component>
+          </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenu" Guid="{5D7C6A7E-3192-4ED3-AEBD-A99B68216EDF}" Win64="yes">
+          <Shortcut Id="StartEntry" Name="Ember Mods" Target="[INSTALLFOLDER]EmberMods.exe" Icon="Ember.ico" WorkingDirectory="INSTALLFOLDER"/>
+          <RegistryValue Root="HKCU" Key="Software\EmberMods\Setup" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+      <Directory Id="DesktopFolder">
+        <Component Id="Desktop" Guid="{AB46E934-66FF-4627-8EAD-58FFAEAC292F}" Win64="yes">
+          <Condition>DESKTOPLINK</Condition>
+          <Shortcut Id="DesktopEntry" Name="Ember Mods" Target="[INSTALLFOLDER]EmberMods.exe" Icon="Ember.ico" WorkingDirectory="INSTALLFOLDER"/>
+          <RegistryValue Root="HKCU" Key="Software\EmberMods\Setup" Name="Desktop" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Ember Mods" Level="1">
+      <ComponentRef Id="Application"/><ComponentRef Id="StartMenu"/><ComponentRef Id="Desktop"/>
+    </Feature>
+    <Property Id="DESKTOPLINK" Value="1" Secure="yes"/>
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER"/>
+    <UI>
+      <UIRef Id="WixUI_InstallDir"/>
+      <Dialog Id="EmberWelcome" Width="370" Height="230" Title="Install Ember Mods">
+        <Control Id="Logo" Type="Icon" IconSize="48" X="20" Y="19" Width="48" Height="48" Text="Ember.ico"/>
+        <Control Id="Heading" Type="Text" X="78" Y="25" Width="262" Height="24" Transparent="yes" Text="{\WixUI_Font_Bigger}Ember Mods $(var.Version)"/>
+        <Control Id="Subtitle" Type="Text" X="78" Y="50" Width="260" Height="18" Text="Windows 64-bit  /  Current user"/>
+        <Control Id="Body" Type="Text" X="22" Y="85" Width="325" Height="50" Text="Setup will add Ember Mods to your Start menu. Your profiles, configuration files and downloaded mods are stored separately and will be kept during upgrades and uninstall."/>
+        <Control Id="Shortcut" Type="CheckBox" X="22" Y="143" Width="320" Height="20" Property="DESKTOPLINK" CheckBoxValue="1" Text="Create a desktop shortcut"/>
+        <Control Id="Line" Type="Line" X="0" Y="184" Width="370" Height="0"/>
+        <Control Id="Install" Type="PushButton" X="211" Y="196" Width="66" Height="20" Default="yes" Text="Install"><Publish Event="EndDialog" Value="Return">1</Publish></Control>
+        <Control Id="Cancel" Type="PushButton" X="283" Y="196" Width="66" Height="20" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit">1</Publish></Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="WelcomeDlg" Before="ProgressDlg" Overridable="no">0</Show>
+        <Show Dialog="EmberWelcome" Before="ProgressDlg">NOT Installed AND NOT PATCH</Show>
+      </InstallUISequence>
+    </UI>
+  </Product>
+</Wix>
+
+

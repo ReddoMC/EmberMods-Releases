@@ -1,0 +1,11 @@
+.dependencies/
+target/
+builds/
+.agent-instructions/
+src/assets/secret.mp3
+*.dpapi
+*.pem
+*.key
+.env*
+*.wixobj
+*.wixpdb
