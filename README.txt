@@ -1,9 +1,23 @@
-Ember Mods 0.6.4 | Windows x64 desktop preview
+Ember Mods 0.7.0 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 0.7.0
+- Each game shows cumulative modded playtime and its last modded start. Activity
+  is shared across profiles and saved locally in playtime.json. Tracking begins
+  after Ember Mods observes the launched game process, stops when it exits, and
+  runs while the app stays open or minimized. Closing the app stops tracking.
+  Existing playtime cannot be recovered from versions before 0.7.0.
+- Appearance > Background style > Hyperglass adds layered frosted panels and
+  a luminous in-app background. Choose Subtle, Balanced or Vivid intensity.
+  Preview changes live, then save or cancel. This is not desktop transparency.
+- Sort games by last played or modded playtime. Choose the starting library
+  shelf, catalog connection count, playtime visibility and tracking preference.
+- Choose whether to keep the app open or minimize it after a successful launch.
+  Disabling tracking preserves existing history. No activity is uploaded.
 
 Changes in 0.6.4
 - Reddo mods have a glowing outline in Browse, My mods and package details. The shimmer respects reduced motion.

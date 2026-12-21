@@ -92,7 +92,7 @@ dialog select{width:190px}
 <button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
 <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
 <div class="grow" id="drag"></div>
-<button id="available" hidden></button><small>v0.6.4</small><div class="controls">
+<button id="available" hidden></button><small>v0.7.0</small><div class="controls">
 <button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
 <button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
 <button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
@@ -178,12 +178,12 @@ function home(){
  for(const id of [...new Set(games.map(x=>x.loader))].sort())$('type').add(new Option(names[id]||id,id))
  function draw(){
   const q=$('search').value.toLowerCase().trim(),fav=state.favorites||[]
-  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort((a,b)=>(libraryFilter==='recent'||prefs().order==='recent'?(state[b.id]?.last||0)-(state[a.id]?.last||0):0)||a.name.localeCompare(b.name))
+  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort(gameOrder)
   $('count').textContent=items.length
   document.querySelectorAll('[data-shelf]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.shelf===libraryFilter))
   $('grid').innerHTML=items.map(x=>{
    const starred=fav.includes(x.id),current=state[x.id]?.current
-   return '<div class="gameCard"><button class="tile" data-id="'+x.id+'">'+banner(x)+'<span class="caption"><strong>'+esc(x.name)+'</strong><small>'+esc(loaderName(x))+(current?' <i></i> '+esc(current):'')+'</small></span></button><button class="star" aria-label="Favorite '+esc(x.name)+'" aria-pressed="'+starred+'" data-star="'+x.id+'"><svg viewBox="0 0 24 24"><path d="M12 2.7l2.93 5.94 6.56.95-4.75 4.63 1.12 6.53L12 17.67l-5.86 3.08 1.12-6.53-4.75-4.63 6.56-.95Z"/></svg></button></div>'
+   return '<div class="gameCard"><button class="tile" data-id="'+x.id+'">'+banner(x)+'<span class="caption"><strong>'+esc(x.name)+'</strong><small>'+esc(loaderName(x))+(current?' <i></i> '+esc(current):'')+'</small><span class="gameActivity" data-activity="'+x.id+'">'+activityMarkup(x.id)+'</span></span></button><button class="star" aria-label="Favorite '+esc(x.name)+'" aria-pressed="'+starred+'" data-star="'+x.id+'"><svg viewBox="0 0 24 24"><path d="M12 2.7l2.93 5.94 6.56.95-4.75 4.63 1.12 6.53L12 17.67l-5.86 3.08 1.12-6.53-4.75-4.63 6.56-.95Z"/></svg></button></div>'
   }).join('')||'<div class="empty"><img src="/mark.svg" alt=""><h3>'+(q||$('type').value?'No games found':libraryFilter==='favorites'?'Star a game to keep it here':'Open a game to see it here')+'</h3></div>'
  }
  $('type').onchange=draw;$('search').oninput=draw
@@ -214,13 +214,13 @@ async function load(){
  if($('progress'))$('progress').textContent=progress
  if(done===1||done===urls.length)render()
  }}
- await Promise.all([worker(),worker()])
+ await Promise.all(Array.from({length:Math.max(1,Math.min(4,Number(prefs().catalogWorkers)||2))},()=>worker()))
  }catch(e){if(token===epoch)progress=e.message}
  finally{if(token===epoch){catalogLoading=false;render()}}
 }
 function shell(){
  const b=g.loader!=='none'
- page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
+ page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1><div class="gameActivity" data-activity="'+g.id+'">'+activityMarkup(g.id)+'</div></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
  {
  const panel=document.createElement('div')
  panel.className='panel row wrap loaderStrip'
@@ -292,6 +292,8 @@ async function launch(modded){
  const request=api(modded?'launch':folder?'plain':'steam',{folder,mods:mods()})
  if(modded&&g.loader==='bepinex'){tab='Logs';shell()}
  await request;note('Launch requested')
+ if(prefs().launchAction==='minimize')win('min')
+ refreshActivity().catch(e=>note('Could not refresh playtime: '+e.message))
 }
 function newer(candidate,current){
  const parse=v=>/^[0-9]+[.][0-9]+[.][0-9]+$/.test(v)?v.split('.').map(Number):null
@@ -369,6 +371,6 @@ async function install(key,version,setup){
  Object.assign(list,Object.fromEntries(plan));note('Added to '+profile())
  await save();render(true);return true
 }
-run(async()=>{games=await api('games');bepPacks=await api('loaders');state=await api('load');styleApp();home();beginChecks()})
+run(async()=>{games=await api('games');bepPacks=await api('loaders');state=await api('load');styleApp();libraryFilter=prefs().shelf;await refreshActivity();home();beginChecks();setInterval(()=>refreshActivity().catch(()=>{}),10000)})
 </script></html>
 

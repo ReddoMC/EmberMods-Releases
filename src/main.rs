@@ -8,6 +8,8 @@ mod steam;
 mod update;
 include!(concat!(env!("OUT_DIR"), "/covers.rs"));
 mod running;
+mod playtime;
+mod activity;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value as V, json};
 use std::os::windows::process::CommandExt;
@@ -479,6 +481,9 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let id = input["id"].as_u64().unwrap_or(0) as usize;
     let g = &games[id];
     ensure!(g.is_object(), "Unknown game");
+    if op == "activity" {
+        return Ok(activity::snapshot());
+    }
     if op == "loaders" {
         return Ok(json!(loader_ids()));
     }
@@ -598,6 +603,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     if op == "save" {
         ensure!(input["state"].is_object());
         save(&state, &serde_json::to_vec_pretty(&input["state"])?)?;
+        activity::enabled(input["state"]["preferences"]["tracking"] != "off");
         return Ok(json!(true));
     }
     if op == "commitImport" {
@@ -706,6 +712,9 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     cmd.spawn().map(|_| ()).map_err(Into::into)
                 }
                 .with_context(|| format!("Could not start {}", program.display()))?;
+                if modded {
+                    activity::launched(id, g, dir);
+                }
                 return Ok(json!(true));
             }
             let mut cmd = Command::new(exe);
@@ -781,6 +790,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 }
                 cmd.args(launch_args(&active, il2cpp, door));
                 log.start(&profile, &mut cmd)?;
+                activity::launched(id, g, dir);
                 Ok(json!(true))
             })();
             if let (Some(log), Err(e)) = (&session, &result) {
@@ -852,11 +862,13 @@ fn start() -> Result<()> {
         window::WindowBuilder,
     };
     let root = PathBuf::from(env::var("LOCALAPPDATA")?).join("EmberMods");
+    fs::create_dir_all(&root)?;
+    activity::start(&root)?;
     logs::cleanup(root.clone());
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 0.6.4 {origin}");
+        println!("EmberMods 0.7.0 {origin}");
         return serve(server, origin, root);
     }
     let test = env::args().any(|a| a == "--desktop-test");
@@ -959,7 +971,7 @@ fn serve(server: tiny_http::Server, origin: String, root: PathBuf) -> Result<()>
                 && req.method() == &tiny_http::Method::Get
                 && let Some((mime, bytes)) = asset(req.url())
             {
-                let range = if mime == "audio/mpeg" {
+                let range = if mime == "audio/mpeg" && !bytes.is_empty() {
                     header("Range")
                         .strip_prefix("bytes=")
                         .and_then(|r| r.split_once('-'))
