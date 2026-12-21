@@ -6,6 +6,9 @@ try {
  $source="builds\v$version"
  $out="$source\EmberMods-Setup-$version-x64.msi"
  $wix=".dependencies\wix3"
+ if (!(Test-Path "$wix\candle.exe")) {
+  $wix=Split-Path (Get-Command candle.exe -ErrorAction Stop).Source
+ }
  & "$wix\candle.exe" -nologo -arch x64 "-dVersion=$version" "-dSource=$source" -out .dependencies\EmberMods.wixobj installer\EmberMods.wxs
  if($LASTEXITCODE){throw 'Installer compilation failed'}
  & "$wix\light.exe" -nologo -ext WixUIExtension -spdb -out $out .dependencies\EmberMods.wixobj

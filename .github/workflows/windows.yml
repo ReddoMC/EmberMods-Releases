@@ -1,0 +1,67 @@
+name: Windows validation
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Set up Windows GNU Rust and binutils
+        shell: pwsh
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          if ($LASTEXITCODE) { throw 'Rust installation failed' }
+          $windres=Get-Item C:/msys64/mingw64/bin/windres.exe,C:/mingw64/bin/windres.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$windres) { throw 'MinGW-w64 windres.exe is missing from this runner' }
+          $windres.DirectoryName >> $env:GITHUB_PATH
+          'EMBER_CAT=C:/Program Files/Git/usr/bin/cat.exe' >> $env:GITHUB_ENV
+          if (!(Test-Path src/assets/secret.mp3)) { New-Item src/assets/secret.mp3 -ItemType File | Out-Null }
+      - name: UI behavior tests
+        shell: pwsh
+        run: |
+          npm install --prefix .dependencies --save-exact --no-audit --no-fund jsdom@26.1.0
+          if ($LASTEXITCODE) { throw 'UI dependency installation failed' }
+          node tests/features.cjs
+          if ($LASTEXITCODE) { throw 'UI tests failed' }
+      - name: Build and package
+        shell: pwsh
+        run: ./package.ps1
+      - name: Native Rust tests
+        shell: pwsh
+        run: |
+          cargo test --release --locked --bin embermods-preview -j 4
+          if ($LASTEXITCODE) { throw 'Rust tests failed' }
+      - name: Packaged assets and desktop startup
+        shell: pwsh
+        run: |
+          node tests/assets.cjs
+          if ($LASTEXITCODE) { throw 'Packaged asset tests failed' }
+          $app=Start-Process target/release/embermods-preview.exe -ArgumentList '--desktop-test' -PassThru
+          if (!$app.WaitForExit(45000)) { $app.Kill(); throw 'Desktop startup timed out' }
+          if ($app.ExitCode -ne 0) { throw "Desktop startup failed: $($app.ExitCode)" }
+      - name: Set up WiX 3
+        shell: pwsh
+        run: |
+          choco install wixtoolset --version=3.14.1 -y --no-progress
+          if ($LASTEXITCODE) { throw 'WiX installation failed' }
+          $wix=Get-Item 'C:/Program Files (x86)/WiX Toolset v3.14/bin/candle.exe' -ErrorAction Stop
+          $wix.DirectoryName >> $env:GITHUB_PATH
+      - name: Build installer
+        shell: pwsh
+        run: ./installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EmberMods-windows-x64
+          path: builds/v*/
+          if-no-files-found: error

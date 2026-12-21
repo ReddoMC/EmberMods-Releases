@@ -198,6 +198,31 @@ async function editor(file){
  draw()
 }
 
+// Activity is separate from editable library state so ordinary saves cannot
+// overwrite background process checkpoints.
+let gameActivity={},activityWarning=''
+function duration(ms){
+ const minutes=Math.floor(Math.max(0,Number(ms)||0)/60000)
+ if(!minutes)return ms>0?'<1 min':'0 min'
+ return minutes<60?minutes+' min':Math.floor(minutes/60)+' h'+(minutes%60?' '+minutes%60+' min':'')
+}
+function activityMarkup(id){
+ const item=gameActivity[id]||{},date=Number(item.lastPlayed)
+ const last=Number.isFinite(date)&&date>0?new Date(date).toLocaleString(): 'Never'
+ return '<span class="activityTime">'+(item.playing?'<i class="playingDot"></i>':'')+esc(duration(item.moddedMs))+' modded'+(item.playing?' · Playing now':'')+'</span><span class="lastPlayed">Last played: '+esc(last)+'</span>'
+}
+function gameOrder(a,b){
+ const order=libraryFilter==='recent'?'recent':prefs().order
+ const value=x=>order==='playtime'?(gameActivity[x.id]?.moddedMs||0):order==='played'?(gameActivity[x.id]?.lastPlayed||0):order==='recent'?(state[x.id]?.last||0):0
+ return value(b)-value(a)||a.name.localeCompare(b.name)
+}
+async function refreshActivity(){
+ const result=await api('activity')
+ gameActivity=result.games||{}
+ for(const el of document.querySelectorAll('[data-activity]'))el.innerHTML=activityMarkup(el.dataset.activity)
+ if(result.warning&&activityWarning!==result.warning)note(result.warning,true)
+ activityWarning=result.warning||''
+}
 const palettes={
  red:['Ember','#f23838','#0c0c0e','#19191c'],
  violet:['Iris','#9574ff','#100e17','#1f1b2b'],
@@ -206,18 +231,25 @@ const palettes={
  orange:['Copper','#ff8b45','#18110f','#291f1b']
 }
 function appPreferences(){
- const base={updates:'auto',density:'comfortable',order:'recent',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner'}
+ const base={updates:'auto',density:'comfortable',order:'recent',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',background:'solid',glassStrength:'balanced',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
  const p={...base,...state.preferences},colors=palettes[p.accent]||palettes.red
  return {primary:colors[1],canvas:colors[2],surface:colors[3],...p}
 }
 const options={
+ background:['Background style',{solid:'Solid',hyperglass:'Hyperglass'}],
+ glassStrength:['Glass intensity',{subtle:'Subtle',balanced:'Balanced',vivid:'Vivid'}],
+ tracking:['Modded playtime tracking',{on:'Enabled',off:'Disabled'}],
+ cardActivity:['Playtime & last played',{show:'Show',hide:'Hide'}],
+ launchAction:['After a successful launch',{stay:'Keep app open',minimize:'Minimize app'}],
+ catalogWorkers:['Catalog connections',{'1':'1 · Low bandwidth','2':'2 · Balanced','4':'4 · Fast'}],
+ shelf:['Start library on',{all:'All games',recent:'Recent',favorites:'Favorites'}],
  updates:['Check for updates',{auto:'Automatically',manual:'Manually'}],
  density:['Spacing',{comfortable:'Relaxed',compact:'Compact'}],
  scale:['Interface size',{'90':'90%','100':'100%','110':'110%','120':'120%'}],
  art:['Library artwork',{banner:'Wide banners',cover:'Local covers',plain:'Text only'}],
  motion:['Transitions',{auto:'Follow Windows',off:'Reduced motion'}],
  icons:['Mod images',{show:'Show images',hide:'Hide images'}],
- order:['Library order',{recent:'Recently opened',abc:'Alphabetical'}],
+ order:['Library order',{recent:'Recently opened',played:'Last played',playtime:'Modded playtime',abc:'Alphabetical'}],
  landing:['Open games to',{'Browse':'Browse','My mods':'My mods','Configs':'Configs','Logs':'Logs','Settings':'Settings'}],
  sorting:['Sort mods by',{Downloads:'Downloads','Recently updated':'Recently updated',Name:'Name'}],
  pageSize:['Mods per page',{'20':'20','40':'40','80':'80','120':'120'}],
@@ -237,6 +269,9 @@ function styleApp(p=prefs()){
  document.body.classList.toggle('noArtwork',p.icons==='hide')
  document.body.classList.toggle('still',p.motion==='off')
  document.body.dataset.art=p.art
+ document.body.dataset.background=p.background
+ document.body.dataset.glass=p.glassStrength
+ document.body.classList.toggle('hideActivity',p.cardActivity==='hide')
 }
 const colorFields={primary:'Accent',canvas:'Background',surface:'Panels'}
 let draft
@@ -263,7 +298,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['art','density','motion','scale','icons'].map(selectRow).join('')+'</div></div><div id="behavior" hidden>'+['order','landing','sorting','pageSize','detect','confirm'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.6.4</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['background','glassStrength','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Hyperglass layers frosted panels over a luminous background inside the app. It does not expose your desktop. Solid panels are used if blur is unavailable.</p></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.7.0</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
   for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}
@@ -287,7 +322,7 @@ $('optionsSave').onclick=()=>run(async()=>{
  for(const id of Object.keys(options))draft[id]=$('pref-'+id).value
  state.preferences={...draft};$('options').close();await save();styleApp()
  sort=prefs().sorting;limit=+prefs().pageSize
- if(!g)home();else if($('sort')){$('sort').value=sort;render()}
+ if(!g){libraryFilter=prefs().shelf;home()}else if($('sort')){$('sort').value=sort;render()}
  note('Settings saved')
 })
 function steamArtwork(x){

@@ -27,6 +27,42 @@ Copy-Item -LiteralPath $loader.FullName -Destination target/release/WebView2Load
 
 The desktop shell uses Tao and Wry. Rust serves embedded assets and an origin-checked API on a random loopback port. The WebView runs the local HTML, CSS and JavaScript. Online features contact Thunderstore, Steam's image CDN and GitHub Releases.
 
+## Playtime and appearance
+
+Version 0.7.0 records modded playtime and the last modded start for every supported
+game. Launch with **Play modded** and leave Ember Mods open or minimized. Tracking
+starts when the game process appears, excludes Steam startup waiting, and stops
+when the observed processes exit. Totals are checkpointed locally every two
+seconds in `%LOCALAPPDATA%\EmberMods\playtime.json`, separately from profile
+settings. Standard launches and time spent browsing are excluded; earlier
+versions' playtime is not reconstructed. Closing Ember Mods stops tracking.
+
+Under **Settings → Appearance**, choose **Hyperglass** for a luminous background
+and frosted panels inside the app, with three intensity levels and live preview.
+It does not make the Windows desktop visible. Solid panels provide a fallback
+when backdrop blur is unavailable. The Library and Playtime & launches settings
+also control activity visibility, tracking, last played / playtime ordering,
+startup shelf, catalog connections, and minimizing after launch. Tracking data
+stays on this computer; disabling tracking preserves existing history.
+
+The JavaScript UI suite runs with Node.js 24 and jsdom 26.1.0:
+
+```sh
+npm install --prefix .dependencies --save-exact --no-audit --no-fund jsdom@26.1.0
+node tests/features.cjs
+```
+
+The process observation state machine is portable and can also be checked with:
+
+```sh
+rustc --test src/playtime.rs -o playtime-tests
+./playtime-tests
+```
+
+The Windows validation workflow builds the app and runs its native Rust, mock UI,
+packaged asset, and desktop startup checks. Installer signing and publication
+remain maintainer operations using the existing release identity.
+
 ## Releases and trust
 
 The updater verifies an Ed25519 signature using the embedded public key and checks the downloaded MSI's SHA-256 digest. The signature covers the platform, version and digest. This is separate from Windows Authenticode. The current MSI is not Authenticode-signed.

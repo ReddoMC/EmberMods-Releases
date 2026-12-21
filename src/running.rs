@@ -106,6 +106,10 @@ unsafe extern "system" fn window(hwnd: Handle, param: isize) -> i32 {
     }
     1
 }
+pub fn tokens(g: &V, dir: &Path) -> Result<Vec<String>> {
+    Ok(matching(g, dir)?.into_iter().map(|(_, token)| token).collect())
+}
+
 pub fn guard(g: &V, dir: &Path, op: &str, input: &V) -> Result<Option<V>> {
     let running = matching(g, dir)?;
     if op == "running" {
@@ -140,4 +144,20 @@ pub fn guard(g: &V, dir: &Path, op: &str, input: &V) -> Result<Option<V>> {
         "The game is still running. Save and exit before continuing."
     );
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tokens_match_the_game_executable_and_creation_time() -> Result<()> {
+        let exe = std::env::current_exe()?;
+        let dir = exe.parent().unwrap();
+        let game = json!({"exe":[exe.file_name().unwrap().to_string_lossy()],"loader":"none"});
+        let found = tokens(&game, dir)?;
+        let (_, own_token) = identity(std::process::id()).context("Cannot identify test process")?;
+        assert!(found.contains(&own_token));
+        assert!(tokens(&json!({"exe":["not-a-running-game.exe"],"loader":"none"}), dir)?.is_empty());
+        Ok(())
+    }
 }

@@ -4,9 +4,14 @@ try {
  $version=(Get-Content Cargo.toml|Select-String '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
  if ($version -notmatch '^\d+\.\d+\.\d+$'){throw "Invalid version"}
  $destination="builds/v$version"
- ./cargo.ps1 build --release --locked -j 4
+ if (Test-Path .dependencies/cargo/bin/cargo.exe) {
+  ./cargo.ps1 build --release --locked -j 4
+ } else {
+  cargo build --release --locked -j 4
+ }
  if($LASTEXITCODE){throw "Compilation failed"}
- $loader=Get-Item .dependencies/cargo/registry/src/*/webview2-com-sys-0.38.2/x64/WebView2Loader.dll |Select-Object -First 1
+ $loader=Get-ChildItem target/release -Filter WebView2Loader.dll -Recurse | Where-Object FullName -Match '[\\/]x64[\\/]' | Select-Object -First 1
+ if (!$loader) { throw 'The x64 WebView2 loader was not produced by the build' }
  Copy-Item -LiteralPath $loader.FullName -Destination target/release/WebView2Loader.dll
  New-Item -ItemType Directory -Force $destination|Out-Null
  Copy-Item target/release/embermods-preview.exe "$destination/EmberMods.exe"
