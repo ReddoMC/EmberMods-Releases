@@ -218,7 +218,7 @@ const options={
  motion:['Transitions',{auto:'Follow Windows',off:'Reduced motion'}],
  icons:['Mod images',{show:'Show images',hide:'Hide images'}],
  order:['Library order',{recent:'Recently opened',abc:'Alphabetical'}],
- landing:['Open games to',{'Browse':'Browse','My mods':'My mods','Configs':'Configs','Settings':'Settings'}],
+ landing:['Open games to',{'Browse':'Browse','My mods':'My mods','Configs':'Configs','Logs':'Logs','Settings':'Settings'}],
  sorting:['Sort mods by',{Downloads:'Downloads','Recently updated':'Recently updated',Name:'Name'}],
  pageSize:['Mods per page',{'20':'20','40':'40','80':'80','120':'120'}],
  detect:['Game folders',{auto:'Detect Steam folders',manual:'Choose manually'}],
@@ -263,7 +263,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['art','density','motion','scale','icons'].map(selectRow).join('')+'</div></div><div id="behavior" hidden>'+['order','landing','sorting','pageSize','detect','confirm'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.6.1</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['art','density','motion','scale','icons'].map(selectRow).join('')+'</div></div><div id="behavior" hidden>'+['order','landing','sorting','pageSize','detect','confirm'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.6.2</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
   for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}
@@ -364,7 +364,9 @@ async function details(key,requested){
    const button=$('detailInstall')
    button.disabled=installed?.version===v
    button.classList.toggle('installedButton',button.disabled)
-   button.textContent=button.disabled?'\u2713 Installed':installed?'Switch to v'+v:'Download v'+v
+   const update=installed&&newer(v,installed.version)
+   button.classList.toggle('updateAction',!!update)
+   button.textContent=update?'Update':button.disabled?'\u2713 Installed':installed?'Switch to v'+v:'Download v'+v
   }
   readme.textContent='Loading release notes and instructions…'
   try{
@@ -449,4 +451,64 @@ function updatePanel(){
 async function historyFor(x){
  if(!x.history)return x.versions
  return api('versions',{key:x.key,url:x.source})
+}
+
+function logEntries(text){
+ const entries=[]
+ for(const line of text.split(/\r?\n/)){
+  const tag=line.match(/^\s*(?:\[[\d: .-]+\]\s*)?\[?\s*(fatal|error|exception|warn(?:ing)?|debug|trace|info|message)\b/i)
+  const name=tag?.[1].toLowerCase()
+  if(!name&&entries.length&&(!line.startsWith('[')||/^\s+/.test(line))&&entries.at(-1).tagged){
+   entries.at(-1).lines.push(line);continue
+  }
+  if(!line)continue
+  const level=/fatal|error|exception/.test(name)?'Error':name?.startsWith('warn')?'Warning':/debug|trace/.test(name)?'Debug':'Info'
+  entries.push({level,tagged:!!name,lines:[line]})
+ }
+ return entries
+}
+function showLogs(){
+ const body=$('body')
+ body.innerHTML='<div class="tools"><select id="session" aria-label="Session"></select><select id="severity" aria-label="Severity">'+['All levels','Error','Warning','Info','Debug'].map(x=>'<option>'+x+'</option>').join('')+'</select><input id="logSearch" placeholder="Search this page..." aria-label="Search logs"></div><div class="row"><small class="grow" id="logSummary"></small><button id="older">Older</button><button id="newer">Newer</button><button id="follow">Follow latest</button></div><div id="consoleView" tabindex="0" aria-label="Session log"></div><small>Local sessions for this profile are kept for 7 days. '+(g.loader==='bepinex'?'BepInEx writes to disk with its console hidden on modded launches.':'Only standard output and errors are captured. Some loaders write to separate files.')+'</small>'
+ const box=$('consoleView'),session=$('session'),severity=$('severity'),search=$('logSearch')
+ let entries=[],selected='',pages=[],data,seq=0,timer,signature=''
+ function draw(follow=true){
+  const q=search.value.toLowerCase(),level=severity.value
+  const rows=entries.filter(x=>(level==='All levels'||level===x.level)&&(!q||x.lines.join('\n').toLowerCase().includes(q)))
+  const y=box.scrollTop
+  box.innerHTML=rows.map(x=>'<div class="log'+x.level+'">'+esc(x.lines.join('\n'))+'</div>').join('')||'<p class="center">'+(!data?.id?'Play modded to start a session.':entries.length?'No matching entries on this page.':'No output recorded yet.')+'</p>'
+  $('logSummary').textContent=rows.length+' entries on this page'+(pages.length?'':'  /  Latest page')
+  box.scrollTop=follow?box.scrollHeight:y
+ }
+ async function refresh(){
+  clearTimeout(timer)
+  if(!body.isConnected)return
+  const n=++seq
+  try{
+   const known=signature?{knownId:data.id,knownSize:data.size,knownEnd:data.end,knownSessions:data.sessions}:{}
+   const next=await api('logs',{session:selected,end:pages.at(-1),...known})
+   if(next.unchanged)return
+   if(n!==seq||!body.isConnected)return
+   if(selected&&selected!==next.id){selected='';pages=[];return refresh()}
+   const key=next.sessions.join(',')+'|'+next.id+'|'+next.size+'|'+next.start+'|'+pages.length
+   if(key!==signature){
+    const follow=data?.id!==next.id||box.scrollHeight-box.scrollTop-box.clientHeight<50
+    signature=key;data=next
+    session.innerHTML=next.sessions.map(id=>'<option value="'+esc(id)+'">'+esc(new Date(+id).toLocaleString())+'</option>').join('')||'<option>No sessions</option>'
+    session.value=next.id||''
+    $('older').disabled=!data.start
+    $('newer').disabled=!pages.length
+    $('follow').disabled=!selected&&!pages.length
+    entries=logEntries(data.text)
+    draw(follow&&!pages.length)
+   }
+  }catch(e){if(body.isConnected&&n===seq){$('logSummary').textContent=e.message;signature=''}}
+  finally{if(body.isConnected&&n===seq)timer=setTimeout(refresh,2000)}
+ }
+ session.onchange=()=>{selected=session.value;pages=[];signature='';refresh()}
+ $('older').onclick=()=>{selected=data.id;pages.push(data.start);refresh()}
+ $('newer').onclick=()=>{pages.pop();signature='';refresh()}
+ $('follow').onclick=()=>{selected='';pages=[];signature='';box.scrollTop=box.scrollHeight;refresh()}
+ severity.onchange=search.oninput=()=>draw()
+ refresh()
 }

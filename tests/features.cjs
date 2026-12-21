@@ -13,13 +13,14 @@ let downloads=0
 let written,exported,saved
 const text='[Gameplay]\r\n## Help text\r\n# Default value: false\r\nEnabled = true\r\n# Setting type: Int32\r\n# Acceptable value range: From 1 to 10\r\nCount = 3\r\n# Acceptable values: Low, High\r\nMode = Low # keep me\r\n'
 const item={history:true,key:'Example-Mod',name:'Mod',description:'Example',owner:'Example',url:'https://thunderstore.io/package/Example/Mod/',versions:[['2.0.0',[],111,'2025-01-01',23,'Release description']],downloads:23,updated:'2025-01-01'}
+const catalog=[item]
 w.fetch=async(_,args)=>{
  const m=JSON.parse(args.body)
  if(m.op==='writeCfg')written=m
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
- const result={checkUpdate:{current:'0.6.1',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:[item],configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ const result={logs:{sessions:['123'],id:'123',size:80,start:0,text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.2',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
 }
@@ -54,6 +55,47 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal($('#detailInstall').disabled,false)
  assert.equal($('#detailInstall').textContent,'Switch to v1.0.0')
  await click('#dismiss')
+ item.versions[0][0]='2.10.0'
+ await click('#refresh')
+ assert.equal($('.updateAction').textContent,'Update')
+ await click('.modTitle')
+ assert.equal($('#detailInstall').textContent,'Update')
+ await click('#dismiss')
+ await click('.updateAction')
+ assert($('#list .installedButton'))
+ item.versions[0][0]='2.9.0'
+ await click('#refresh')
+ assert($('#list .installedButton'))
+ await click('nav button:nth-child(2)')
+ assert($('#updateAll').disabled)
+ await click('[data-op="toggle"]')
+ const second={...item,name:'Second',key:'Example-Second',versions:[['2.0.0',[],111]]}
+ catalog.push(second)
+ await click('nav button:first-child')
+ await click('#refresh')
+ await click('[data-key="Example-Second"] [data-op="get"]')
+ await click('nav button:nth-child(2)')
+ second.versions[0][0]='2.1.0'
+ item.versions[0][0]='3.0.0'
+ await click('#refresh')
+ assert.equal($('#updateAll').textContent,'Update all (2)')
+ await click('#updateAll')
+ assert($('#modal').open)
+ $('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert($('#updateAll').disabled)
+ assert.equal($('[data-op="toggle"]').textContent,'Enable')
+ assert.equal(downloads,5)
+ await click('nav button:nth-child(4)')
+ assert($('.logWarning'))
+ assert.equal($('#consoleView script'),null)
+ $('#severity').value='Error'
+ $('#severity').dispatchEvent(new w.Event('change'))
+ assert.equal($('.logWarning'),null)
+ assert($('.logError').textContent.includes('Example.Mod()'))
+ $('#logSearch').value='zzzzz'
+ $('#logSearch').dispatchEvent(new w.Event('input'))
+ assert.equal($('.logError'),null)
+ console.log('Mock UI passed: numeric updates, Update all, disabled state, log filtering and escaping')
  await click('nav button:nth-child(3)')
  await click('.configRow')
  assert.equal($('#field0').type,'checkbox')
@@ -76,7 +118,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  $('#codeInput').value=code;await click('#resolveCode')
  assert.equal($('#importName').value,'Friends')
  await click('#dismiss')
- await click('nav button:nth-child(4)');await click('#browseDir');await click('#save')
+ await click('nav button:nth-child(5)');await click('#browseDir');await click('#save')
  assert.equal(saved[0].folder,'D:\\Example')
  await click('#settings')
  await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));await click('[data-pref="appearance"]')

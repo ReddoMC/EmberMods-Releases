@@ -92,7 +92,7 @@ dialog select{width:190px}
 <button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
 <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
 <div class="grow" id="drag"></div>
-<button id="available" hidden></button><small>v0.6.1</small><div class="controls">
+<button id="available" hidden></button><small>v0.6.2</small><div class="controls">
 <button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
 <button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
 <button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
@@ -112,7 +112,7 @@ dialog select{width:190px}
 <script>
 const $=id=>document.getElementById(id), page=$('page')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-let games=[],state={},g,tab='Browse',records=[],epoch=0,limit=40,progress='',busy=false,timer,filter='',sort='Downloads'
+let catalogLoading=false,games=[],state={},g,tab='Browse',records=[],epoch=0,limit=40,progress='',busy=false,timer,filter='',sort='Downloads'
 const library=()=>state[g.id], profile=()=>library().current, mods=()=>library().profiles[profile()]
 function win(action){window.ipc?.postMessage(action)}
 for(const button of document.querySelectorAll('[data-win]'))button.onclick=()=>win(button.dataset.win)
@@ -202,7 +202,7 @@ function home(){
  })}
 }
 async function load(){
- const token=++epoch;records=[];progress='Connecting to Thunderstore…';render()
+ const token=++epoch;catalogLoading=true;records=[];progress='Connecting to Thunderstore…';render()
  try{
  const urls=await api('index');let next=0,done=0,failed=0
  async function worker(){
@@ -215,16 +215,17 @@ async function load(){
  if(done===1||done===urls.length)render()
  }}
  await Promise.all([worker(),worker()])
- }catch(e){if(token===epoch){progress=e.message;render()}}
+ }catch(e){if(token===epoch)progress=e.message}
+ finally{if(token===epoch){catalogLoading=false;render()}}
 }
 function shell(){
  const b=g.loader!=='none'
- page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
+ page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
  {
  const panel=document.createElement('div')
  panel.className='panel row wrap loaderStrip'
  panel.innerHTML='<div class="grow"><b class="tag">' +esc(loaderName(g))+' · Windows</b><p>'+esc(library().folder||'Set your game folder in Settings')+'</p><small id="runtime"></small></div><select id="packs" aria-label="Loader pack" style="max-width:245px"></select><button id="setup" class="primary">Set up loader</button><button id="check">Check profile</button>'
- $('body').before(panel);panel.hidden=tab==='Configs'||tab==='My mods';$('setup').hidden=$('packs').hidden=!b
+ $('body').before(panel);panel.hidden=tab==='Logs'||tab==='Configs'||tab==='My mods';$('setup').hidden=$('packs').hidden=!b
  $('setup').onclick=()=>run(async()=>{
  const loaderKey=$('packs').value,pack=records.find(x=>x.key===loaderKey)
  if(!pack)throw Error('Select the appropriate loader from the available game packages.')
@@ -245,9 +246,16 @@ function shell(){
  document.querySelectorAll('nav button').forEach(el=>el.onclick=()=>run(()=>{tab=el.textContent;filter='';shell();transition($('body'))}))
  $('plain').onclick=()=>run(()=>launch(false))
  $('launch').onclick=()=>run(()=>launch(true))
+ if(tab==='Logs'){showLogs();return}
  if(tab==='Settings'){settings();return}
  if(tab==='Configs'){configs().catch(e=>note(e.message));return}
  $('body').innerHTML='<div class="tools"><input id="query" aria-label="Find mods" placeholder="Search mods, authors and descriptions…" value="'+esc(filter)+'"><select id="sort" aria-label="Sort">'+['Downloads','Recently updated','Name'].map(x=>'<option '+(x===sort?'selected':'')+'>'+x+'</option>').join('')+'</select><button id="refresh">↻ Refresh</button></div><small id="progress"></small><div id="list"></div>'
+ if(tab==='My mods'){
+ const button=document.createElement('button')
+ button.id='updateAll';button.className='updateAction'
+ button.onclick=()=>run(()=>install(pendingUpdates(),undefined,false))
+ $('refresh').after(button)
+ }
  $('query').oninput=e=>{filter=e.target.value;limit=+prefs().pageSize;render()}
  $('sort').onchange=e=>{sort=e.target.value;render()}
  $('refresh').onclick=()=>{if(!busy)load()}
@@ -282,17 +290,33 @@ async function launch(modded){
  if(!await ready())return
  note('Preparing launch…',true);await api(modded?'launch':folder?'plain':'steam',{folder,mods:mods()});note('Launch requested')
 }
+function newer(candidate,current){
+ const parse=v=>/^[0-9]+[.][0-9]+[.][0-9]+$/.test(v)?v.split('.').map(Number):null
+ const a=parse(candidate),b=parse(current)
+ if(!a||!b)return false
+ for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i]
+ return false
+}
+function pendingUpdates(){
+ const list=mods()
+ return records.filter(x=>list[x.key]&&newer(x.versions[0]?.[0],list[x.key].version)).map(x=>x.key)
+}
 function render(force=false){
  runtime();if(!$('list')||(!force&&$('list').querySelector('select:focus')))return
  const mine=tab==='My mods'
  const map=mine?new Map(records.map(x=>[x.key,x])):null
+ if(mine){
+ const n=pendingUpdates().length
+ $('updateAll').disabled=catalogLoading||!n
+ $('updateAll').textContent='Update all'+(n?' ('+n+')':'')
+ }
  const all=mine?Object.entries(mods()).map(([k,m])=>map.get(k)||{...m,key:k,versions:[]}):records
  const items=all.filter(x=>!filter||(x.key+' '+x.description).toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>sort==='Name'?a.name.localeCompare(b.name):sort==='Downloads'?b.downloads-a.downloads:b.updated.localeCompare(a.updated))
  $('progress').textContent=mine?items.length+' in this profile · Changes apply on next modded launch':progress
  $('list').innerHTML=items.slice(0,limit).map(x=>{
  const m=mods()[x.key],latest=x.versions[0]?.[0]
  const url='<button class="modTitle">'+esc(x.name)+'</button>'
- return '<article data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':x.history?'<button data-op="history" title="View versions">v'+esc(latest)+' ▾</button>':'<select class="version" aria-label="Version">'+x.versions.map(v=>'<option>'+esc(v[0])+'</option>').join('')+'</select>')+(!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine||latest&&latest!==m.version?'<button class="primary" data-op="get">'+(mine?'Update':'Download')+'</button>':'')+'</article>'
+ return '<article data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':x.history?'<button data-op="history" title="View versions">v'+esc(latest)+' ▾</button>':'<select class="version" aria-label="Version">'+x.versions.map(v=>'<option>'+esc(v[0])+'</option>').join('')+'</select>')+(m&&newer(latest,m.version)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">Download</button>':'')+'</article>'
  }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download packages from Browse to add them here.</p>':'')
 }
 async function action(b){
@@ -308,7 +332,8 @@ async function action(b){
  await save();render()
 }
 async function install(key,version,setup){
- const list=mods()
+ const list=mods(),batch=Array.isArray(key)
+ if(batch&&!key.length)return false
  const map=new Map(records.map(x=>[x.key,x])),plan=new Map()
  async function add(k,version){
  if(plan.has(k))return
@@ -317,16 +342,23 @@ async function install(key,version,setup){
  const {versions,source,history,...meta}=x
  plan.set(k,{...meta,description:v[5]||meta.description,version:v[0],full:k+'-'+v[0],deps:v[1],size:v[2]})
 
+ if(!setup&&list[k]?.off&&(batch||k===key)){
+ plan.get(k).off=true
+ return
+ }
  for(const d of v[1]){
  const i=d.lastIndexOf('-'),name=d.slice(0,i)
+ if(batch&&list[name]?.off)throw Error('Enable '+name+' before updating '+k+'.')
  if(!list[name]||list[name].off)await add(name,loaders.has(name)?undefined:d.slice(i+1))
  }}
- await add(key,version)
+ if(batch){for(const k of key)await add(k)}else await add(key,version)
+ if([...plan.values()].some(m=>!m.off)){
  if(g.loader==='bepisloader'&&!list['ResoniteModding-BepisLoader']&&map.has('ResoniteModding-BepisLoader'))await add('ResoniteModding-BepisLoader')
  if(!activePack()&&![...plan.keys()].some(k=>loaders.has(k))&&packs().length===1)await add(packs()[0].key)
- const needed=[...plan.keys()].filter(k=>loaders.has(k))
+ const needed=[...plan.keys()].filter(k=>loaders.has(k)&&!plan.get(k).off)
  if(g.loader!=='bepisloader'&&(needed.length>1||!setup&&needed.length&&activePack()&&activePack()!==needed[0]))throw Error('Conflicting loaders. Select a compatible pack or use a separate profile.')
- if((plan.size>1||prefs().confirm==='always')&&!await ask('Add '+plan.size+' packages?',(Array.from(plan.values()).reduce((a,x)=>a+x.size,0)/1048576).toFixed(1)+' MB · '+profile()+'\n\n'+[...plan.keys()].slice(0,12).join('\n')+(plan.size>12?'\n…':''),'Download'))return false
+ }
+ if((plan.size>1||prefs().confirm==='always')&&!await ask((batch?'Update ':'Add ')+plan.size+' packages?',(Array.from(plan.values()).reduce((a,x)=>a+x.size,0)/1048576).toFixed(1)+' MB · '+profile()+'\n\n'+[...plan.keys()].slice(0,12).join('\n')+(plan.size>12?'\n…':''),batch?'Update all':'Download'))return false
  if(setup&&plan.size===1&&list[key]?.full===plan.get(key).full&&!list[key].off)return true
  let i=0
  for(const m of plan.values()){note('Downloading '+(++i)+' / '+plan.size+' · '+m.name,true);await api('download',{full:m.full})}

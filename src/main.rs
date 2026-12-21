@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+mod logs;
 mod catalog;
 mod loaders;
 mod profiles;
@@ -258,6 +259,7 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
             merge(&active.join(sub), &stage.join(sub))?
         }
     }
+    logs::archive(profile)?;
     if previous.exists() {
         fs::remove_dir_all(&previous)?
     }
@@ -626,6 +628,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let config = profile.join("active").join(loaders::config(kind));
     fs::create_dir_all(&config)?;
     match op {
+        "logs" => return logs::read(&profile, &input),
         "configs" => return Ok(json!(profiles::list(&config)?)),
         "readCfg" | "writeCfg" => return profiles::edit(&profile, &config, &input),
         "export" => return profiles::export(&config, g, &input),
@@ -699,7 +702,11 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 if op == "check" {
                     return Ok(json!(format!("{kind} files verified")));
                 }
-                cmd.spawn()
+                if modded {
+                    logs::spawn(&profile, &mut cmd, false)
+                } else {
+                    cmd.spawn().map(|_| ()).map_err(Into::into)
+                }
                     .with_context(|| format!("Could not start {}", program.display()))?;
                 return Ok(json!(true));
             }
@@ -752,7 +759,11 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 }
                 cmd.args(launch_args(&active, il2cpp, door));
             }
-            cmd.spawn()?;
+            if op == "launch" {
+                logs::spawn(&profile, &mut cmd, true)?;
+            } else {
+                cmd.spawn()?;
+            }
         }
         _ => bail!("Unknown command"),
     }
@@ -818,10 +829,11 @@ fn start() -> Result<()> {
         window::WindowBuilder,
     };
     let root = PathBuf::from(env::var("LOCALAPPDATA")?).join("EmberMods");
+    logs::cleanup(root.clone());
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 0.6.1 {origin}");
+        println!("EmberMods 0.6.2 {origin}");
         return serve(server, origin, root);
     }
     let test = env::args().any(|a| a == "--desktop-test");

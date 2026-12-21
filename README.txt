@@ -1,9 +1,13 @@
-Ember Mods 0.6.1 | Windows x64 desktop preview
+Ember Mods 0.6.2 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 0.6.2
+- Update individual mods or all available updates in My mods.
+- Logs keeps seven days of local sessions per profile. BepInEx modded launches use disk logging instead of the console. Other loaders may provide standard output and errors.
 
 Changes in 0.6.1
 - Downloaded mods show a disabled Installed button in Browse and on the installed release.
