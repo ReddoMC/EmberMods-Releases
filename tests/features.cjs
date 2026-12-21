@@ -12,7 +12,7 @@ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
 let downloads=0
 let written,exported,saved
 const text='[Gameplay]\r\n## Help text\r\n# Default value: false\r\nEnabled = true\r\n# Setting type: Int32\r\n# Acceptable value range: From 1 to 10\r\nCount = 3\r\n# Acceptable values: Low, High\r\nMode = Low # keep me\r\n'
-const item={history:true,key:'Example-Mod',name:'Mod',description:'Example',owner:'Example',url:'https://thunderstore.io/package/Example/Mod/',versions:[['2.0.0',[],111,'2025-01-01',23,'Release description']],downloads:23,updated:'2025-01-01'}
+const item={history:true,key:'Reddo-Mod',name:'Mod',description:'Example',owner:'Reddo',url:'https://thunderstore.io/package/Reddo/Mod/',versions:[['2.0.0',[],111,'2025-01-01',23,'Release description']],downloads:23,updated:'2025-01-01'}
 const catalog=[item]
 w.fetch=async(_,args)=>{
  const m=JSON.parse(args.body)
@@ -20,7 +20,7 @@ w.fetch=async(_,args)=>{
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
- const result={logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.3',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ const result={logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
 }
@@ -36,7 +36,9 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('.star');await click('[data-shelf="favorites"]')
  assert.equal($('.star').getAttribute('aria-pressed'),'true')
  await click('.tile')
+ assert($('article.reddoGlow'))
  assert($('.downloadsCount svg'));await click('.modTitle')
+ assert($('.overview.reddoGlow'))
  assert.equal($('#readme').textContent,'Read me')
  assert.equal($('#summary').textContent,'Release description')
  await click('#dismiss')
@@ -69,12 +71,17 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('nav button:nth-child(2)')
  assert($('#updateAll').disabled)
  await click('[data-op="toggle"]')
- const second={...item,name:'Second',key:'Example-Second',versions:[['2.0.0',[],111]]}
+ const second={...item,owner:'ReddoExtra',name:'Second',key:'ReddoExtra-Second',versions:[['2.0.0',[],111]]}
  catalog.push(second)
  await click('nav button:first-child')
  await click('#refresh')
- await click('[data-key="Example-Second"] [data-op="get"]')
+ await click('[data-key="ReddoExtra-Second"] [data-op="get"]')
  await click('nav button:nth-child(2)')
+ assert.equal(w.document.querySelectorAll('article.reddoGlow').length,1)
+ assert.equal($('article.reddoGlow').dataset.key,'Reddo-Mod')
+ await click('[data-key="ReddoExtra-Second"] .modTitle')
+ assert($('.overview:not(.reddoGlow)'))
+ await click('#dismiss')
  second.versions[0][0]='2.1.0'
  item.versions[0][0]='3.0.0'
  await click('#refresh')

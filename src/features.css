@@ -236,3 +236,30 @@ button.updateAction:enabled:hover{background:#ed2640}
 #consoleView .logWarning{color:#ffd27b;border-color:#eaa62a;background:#ffb32a10}
 .logInfo{color:#d8dbe5}
 .logDebug{color:#92b6e4}
+
+/* Reddo's ember outline sits outside the interactive content. */
+.overview.reddoGlow{padding:16px;border-radius:14px;margin:2px 0 18px}
+.reddoGlow{
+ position:relative;
+ border:1px solid #ff4556;
+ background-image:linear-gradient(110deg,#ff273718,transparent 46%,#ff7b1309);
+ box-shadow:0 0 7px #ff233960,0 0 20px #ff183629,inset 0 0 18px #ff253118
+}
+article.reddoGlow:is(:hover,:focus-within){
+ border-color:#ff8259;
+ box-shadow:0 0 10px #ff36448c,0 0 25px #ff273d40,inset 0 0 22px #ff472421
+}
+article.reddoGlow .modTitle+small{color:#ffac82;font-weight:600}
+@supports (mask-composite:exclude){
+ .reddoGlow::before{
+  content:"";position:absolute;inset:-1px;padding:2px;
+  pointer-events:none;border-radius:inherit;
+  background:linear-gradient(110deg,#ff214a 0%,#ff5827 14%,#ffba51 21%,#fff5ce 24%,#ff8834 27%,#ff2840 38%,#e7133c 48%,#ff214a 50%,#ff5827 64%,#ffba51 71%,#fff5ce 74%,#ff8834 77%,#ff2840 88%,#e7133c 98%,#ff214a 100%) 0 50% / 200% 100%;
+  mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+  mask-composite:exclude
+ }
+ @media(prefers-reduced-motion:no-preference){
+  .reddoGlow::before{animation:emberSweep 4.5s linear infinite}
+ }
+}
+@keyframes emberSweep{to{background-position:100% 50%}}
