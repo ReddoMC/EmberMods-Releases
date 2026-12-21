@@ -70,6 +70,27 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: ./installer.ps1
+      - name: Verify installed launch and file association
+        shell: pwsh
+        run: |
+          $version=(Get-Content Cargo.toml | Select-String '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+          $msi=(Get-Item "builds/v$version/EmberMods-Setup-$version-x64.msi").FullName
+          $install=Start-Process msiexec.exe -ArgumentList @('/i', ('"'+$msi+'"'), '/qn', '/norestart', '/L*v', 'install-smoke.log') -PassThru -Wait
+          if ($install.ExitCode -notin @(0,3010)) { throw "MSI install failed: $($install.ExitCode)" }
+          $expected=Join-Path $env:LOCALAPPDATA 'EmberModsApp/EmberMods.exe'
+          $app=$null
+          for ($i=0;$i -lt 30;$i++) {
+            $app=Get-Process EmberMods -ErrorAction SilentlyContinue | Where-Object Path -EQ $expected | Select-Object -First 1
+            if ($app) { break }
+            Start-Sleep -Seconds 1
+          }
+          if (!$app) { throw 'Installed app did not launch automatically' }
+          $extension=Get-Item 'HKCU:/Software/Classes/.emberpack'
+          if ($extension.GetValue('') -ne 'EmberMods.Profile') { throw 'Missing emberpack association' }
+          $command=(Get-Item 'HKCU:/Software/Classes/EmberMods.Profile/shell/open/command').GetValue('')
+          if (!$command.Contains($expected) -or !$command.Contains('"%1"')) { throw 'Invalid emberpack open command' }
+          Stop-Process -Id $app.Id
+          Write-Output '::notice::Installed app auto-launch and .emberpack registration passed'
       - uses: actions/upload-artifact@v4
         with:
           name: EmberMods-windows-x64
