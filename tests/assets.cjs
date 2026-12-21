@@ -13,6 +13,7 @@ try{
  const queue=covers.map((file,id)=>['/cover/'+id,'covers/'+file])
  const audio=await fetch(origin+'/sound.mp3',{headers:{Range:'bytes=12-99'}})
  const soundtrack=fs.readFileSync('src/assets/secret.mp3')
+ assert(soundtrack.length>100000,'Release soundtrack is missing or empty')
  assert.equal(audio.status,soundtrack.length>12?206:200);assert(Buffer.from(await audio.arrayBuffer()).equals(soundtrack.length>12?soundtrack.subarray(12,100):soundtrack))
  queue.push(['/sound.mp3','secret.mp3'],['/mark.svg','ember-mods-mark.svg'],['/logo.svg','ember-mods-logo.svg'])
  for(const n of [400,500,600,700])queue.push(['/'+n+'.woff2','poppins-'+n+'.woff2'])

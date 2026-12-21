@@ -1,9 +1,16 @@
-Ember Mods 1.0.0 | Windows x64 desktop preview
+Ember Mods 1.0.1 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 1.0.1
+- The optional app border uses the same ember spectrum and moving shimmer as
+  Reddo mod cards. Pointer proximity adds a brighter narrow edge. Reduced motion
+  keeps the shimmer still.
+- Restores the original audio Easter egg, which was missing from the automated
+  0.7.0 and 1.0.0 builds. Releases now reject empty audio and test WebView2 decoding.
 
 Changes in 1.0.0
 - Default library order: favorites first, then last modded start, then name.

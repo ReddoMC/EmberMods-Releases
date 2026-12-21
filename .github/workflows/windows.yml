@@ -30,10 +30,36 @@ jobs:
           if (!$windres) { throw 'MinGW-w64 windres.exe is missing from this runner' }
           $windres.DirectoryName >> $env:GITHUB_PATH
           'EMBER_CAT=C:/Program Files/Git/usr/bin/cat.exe' >> $env:GITHUB_ENV
-          if (!(Test-Path src/assets/secret.mp3)) { New-Item src/assets/secret.mp3 -ItemType File | Out-Null }
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+      - name: Restore and verify the original bundled soundtrack
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $source='.dependencies/soundtrack-source'
+          gh release download v0.6.4 --pattern EmberMods-Setup-0.6.4-x64.msi --pattern update.json --dir $source
+          if ($LASTEXITCODE) { throw 'Original signed release download failed' }
+          node tests/release.cjs $source
+          if ($LASTEXITCODE) { throw 'Original release signature verification failed' }
+          $msi=Join-Path $source 'EmberMods-Setup-0.6.4-x64.msi'
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4512120114d45f702466b77e57352dbc9d053dbbea1f492ce807e7ce51ec0c35') { throw 'Original installer checksum mismatch' }
+          $out=Join-Path $source 'extracted'
+          & 7z x -y $msi "-o$out"
+          if ($LASTEXITCODE) { throw 'Original installer extraction failed' }
+          $exe=Get-ChildItem $out -Recurse -File | Where-Object Name -In @('EmberExe','EmberMods.exe') | Select-Object -First 1
+          if (!$exe) {
+            $cab=Get-ChildItem $out -Recurse -Filter *.cab | Select-Object -First 1
+            if (!$cab) { throw 'Original installer cabinet is missing' }
+            & 7z x -y $cab.FullName "-o$out/cab"
+            if ($LASTEXITCODE) { throw 'Original cabinet extraction failed' }
+            $exe=Get-ChildItem $out -Recurse -File | Where-Object Name -In @('EmberExe','EmberMods.exe') | Select-Object -First 1
+          }
+          if (!$exe) { throw 'Original application is missing' }
+          node tools/restore-soundtrack.cjs $exe.FullName src/assets/secret.mp3 8e7a1cef38b7a185f4d2c9e751e1cf61b1e104be2a7eb706b1c047f4f4ffb211
+          if ($LASTEXITCODE) { throw 'Soundtrack restoration failed' }
       - name: UI behavior tests
         shell: pwsh
         run: |
@@ -59,6 +85,10 @@ jobs:
           $app=Start-Process target/release/embermods-preview.exe -ArgumentList '--desktop-test' -PassThru
           if (!$app.WaitForExit(45000)) { $app.Kill(); throw 'Desktop startup timed out' }
           if ($app.ExitCode -ne 0) { throw "Desktop startup failed: $($app.ExitCode)" }
+          $audio=Start-Process target/release/embermods-preview.exe -ArgumentList '--audio-test' -PassThru
+          if (!$audio.WaitForExit(45000)) { $audio.Kill(); throw 'Audio decode timed out' }
+          if ($audio.ExitCode -ne 0) { throw 'Bundled soundtrack failed WebView2 decoding' }
+          Write-Output '::notice::Bundled soundtrack decoded successfully in WebView2'
       - name: Set up WiX 3
         shell: pwsh
         run: |

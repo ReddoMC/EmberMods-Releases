@@ -4,6 +4,7 @@ try {
  $version=(Get-Content Cargo.toml|Select-String '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
  if ($version -notmatch '^\d+\.\d+\.\d+$'){throw "Invalid version"}
  $destination="builds/v$version"
+ if (!(Test-Path src/assets/secret.mp3) -or (Get-Item src/assets/secret.mp3).Length -lt 100000) { throw 'Restore the original soundtrack before packaging a release; empty audio is not allowed' }
  if (Test-Path .dependencies/cargo/bin/cargo.exe) {
   ./cargo.ps1 build --release --locked -j 4
  } else {

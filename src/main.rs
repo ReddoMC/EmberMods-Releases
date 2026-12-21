@@ -872,7 +872,7 @@ fn start() -> Result<()> {
     };
     let root = PathBuf::from(env::var("LOCALAPPDATA")?).join("EmberMods");
     fs::create_dir_all(&root)?;
-    let testing = env::args().any(|arg| matches!(arg.as_str(), "--desktop-test" | "--no-browser"));
+    let testing = env::args().any(|arg| matches!(arg.as_str(), "--desktop-test" | "--audio-test" | "--no-browser"));
     let instance = if testing { None } else {
         opening::enqueue(&root)?;
         match opening::Instance::acquire(&root)? { Some(instance) => Some(instance), None => return Ok(()) }
@@ -882,10 +882,11 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.0.0 {origin}");
+        println!("EmberMods 1.0.1 {origin}");
         return serve(server, origin, root);
     }
-    let test = env::args().any(|a| a == "--desktop-test");
+    let audio_test = env::args().any(|a| a == "--audio-test");
+    let test = audio_test || env::args().any(|a| a == "--desktop-test");
     let webdata = root.join("WebView");
     fs::create_dir_all(&webdata)?;
     let url = format!("{origin}/");
@@ -917,8 +918,15 @@ fn start() -> Result<()> {
             wry::NewWindowResponse::Deny
         });
     if test {
-        builder=builder.with_initialization_script("setInterval(()=>{if(document.querySelectorAll('.tile').length===234)window.ipc.postMessage('ready')},200)")
- .with_ipc_handler(|msg|{if msg.body()=="ready"{println!("Desktop library ready");std::process::exit(0)}});
+        let script = if audio_test {
+            "addEventListener('DOMContentLoaded',()=>{const a=new Audio('/sound.mp3');a.preload='auto';a.oncanplay=()=>window.ipc.postMessage('ready');a.onerror=()=>window.ipc.postMessage('audio-error');a.load()})"
+        } else {
+            "setInterval(()=>{if(document.querySelectorAll('.tile').length===234)window.ipc.postMessage('ready')},200)"
+        };
+        builder=builder.with_initialization_script(script).with_ipc_handler(move |msg| {
+            if msg.body()=="ready" { println!("{}", if audio_test { "Bundled soundtrack decoded" } else { "Desktop library ready" }); std::process::exit(0); }
+            if msg.body()=="audio-error" { eprintln!("Bundled soundtrack could not be decoded"); std::process::exit(1); }
+        });
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_secs(30));
             std::process::exit(2)
@@ -1120,10 +1128,10 @@ mod tests {
         let pack = "BepInEx-BepInExPack-5.4.2305";
         fs::copy(".dependencies/pack.zip", root.join(format!("{pack}.zip")))?;
         fs::write(
-            root.join("Example-Mod-1.0.0.zip"),
+            root.join("Example-Mod-1.0.1.zip"),
             fixture("BepInEx/plugins/example.dll"),
         )?;
-        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.0","deps":[pack]}});
+        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.1","deps":[pack]}});
         let a = prepare(&profile, &root, &mods)?;
         let plugin = a.join("BepInEx/plugins/Example-Mod/example.dll");
         assert!(plugin.is_file());
