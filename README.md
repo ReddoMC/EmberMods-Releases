@@ -65,11 +65,13 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v0.7.0 is a manual-download release. The automatic update channel remains on
-v0.6.4 until the maintainer can sign the v0.7.0 installer with the existing
-publisher identity and upload its matching `update.json`. The release is not
-marked as GitHub's Latest release during that period, preserving working update
-checks in installed versions. Download v0.7.0 using the link above.
+v0.7.0 includes a signed `update.json` for the published Windows installer and
+supports the automatic updater in existing installations. The publisher identity
+is unchanged. Public signed manifests are kept in `release-manifests`; the
+manually dispatched Publish signed update workflow verifies each manifest against
+the published MSI and embedded public key before uploading it and marking the
+release Latest. Private keys and transfer passwords are never needed by that
+workflow.
 
 The updater verifies an Ed25519 signature using the embedded public key and checks the downloaded MSI's SHA-256 digest. The signature covers the platform, version and digest. This is separate from Windows Authenticode. The current MSI is not Authenticode-signed.
 
