@@ -21,10 +21,10 @@ function selectedFiles(){return [...document.querySelectorAll('.cfgCheck:checked
 async function exportProfile(){
  const files=await api('configs')
  openSheet('Share '+profile(),g.name+' / Export',
- '<div class="formats"><button data-format="r2z" class="selected"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button><button data-format="zip"><strong>Ember Mods</strong><small>Local .emberpack</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
+ '<div class="formats"><button data-format="emberpack" class="selected"><strong>Ember Mods</strong><small>Local .emberpack</small></button><button data-format="r2z"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
  '<button id="exportNow" class="primary">Save .r2z file</button>')
  fileSelection()
- let format='r2z'
+ let format='emberpack'
  function select(next){
   format=next
   document.querySelectorAll('[data-format]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.format===format))
@@ -93,10 +93,14 @@ async function reviewImport(code,provided){
   if(!target&&(exists(newName)||!/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(newName)||/^(con|nul|prn|aux|com\d|lpt\d)$/i.test(newName)))throw Error('Choose a unique profile name using letters, numbers, spaces, - or _.')
   if(!plan)throw Error('Wait for the import plan')
   if(target&&!await ready())return
+  const selectedPlan=plan
+  $('importTarget').disabled=true;$('importNow').disabled=true
+  try{
   let count=0
-  for(const full of plan.downloads){$('sheetStatus').textContent='Downloading '+(++count)+' / '+plan.downloads.length+' · '+full;await api('download',{full})}
-  state=await api('commitImport',{newName,target,existing:!!target,expectedMods:plan.expectedMods,files,folder:library().folder})
+  for(const full of selectedPlan.downloads){$('sheetStatus').textContent='Downloading '+(++count)+' / '+selectedPlan.downloads.length+' · '+full;await api('download',{full})}
+  state=await api('commitImport',{newName,target,existing:!!target,expectedMods:selectedPlan.expectedMods,files,folder:library().folder})
   sheet.close();tab='My mods';filter='';shell();note('Imported '+(target||newName))
+  }finally{if($('importTarget'))$('importTarget').disabled=false;if($('importNow'))$('importNow').disabled=false}
  })
 }
 
@@ -579,3 +583,5 @@ function showLogs(){
  severity.onchange=search.oninput=()=>draw()
  refresh()
 }
+
+document.addEventListener('error',event=>{const img=event.target;if(img.matches?.('.importMod img')&&!img.dataset.fallback){img.dataset.fallback='true';img.src='/mark.svg'}},true)
