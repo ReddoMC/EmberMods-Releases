@@ -92,7 +92,7 @@ dialog select{width:190px}
 <button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
 <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
 <div class="grow" id="drag"></div>
-<button id="available" hidden></button><small>v0.6.0</small><div class="controls">
+<button id="available" hidden></button><small>v0.6.1</small><div class="controls">
 <button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
 <button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
 <button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
@@ -282,8 +282,8 @@ async function launch(modded){
  if(!await ready())return
  note('Preparing launch…',true);await api(modded?'launch':folder?'plain':'steam',{folder,mods:mods()});note('Launch requested')
 }
-function render(){
- runtime();if(!$('list')||$('list').querySelector('select:focus'))return
+function render(force=false){
+ runtime();if(!$('list')||(!force&&$('list').querySelector('select:focus')))return
  const mine=tab==='My mods'
  const map=mine?new Map(records.map(x=>[x.key,x])):null
  const all=mine?Object.entries(mods()).map(([k,m])=>map.get(k)||{...m,key:k,versions:[]}):records
@@ -292,7 +292,7 @@ function render(){
  $('list').innerHTML=items.slice(0,limit).map(x=>{
  const m=mods()[x.key],latest=x.versions[0]?.[0]
  const url='<button class="modTitle">'+esc(x.name)+'</button>'
- return '<article data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':x.history?'<button data-op="history" title="View versions">v'+esc(latest)+' ▾</button>':'<select class="version" aria-label="Version">'+x.versions.map(v=>'<option>'+esc(v[0])+'</option>').join('')+'</select>')+(!mine||latest&&latest!==m.version?'<button class="primary" data-op="get">'+(mine?'Update':'Download')+'</button>':'')+'</article>'
+ return '<article data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':x.history?'<button data-op="history" title="View versions">v'+esc(latest)+' ▾</button>':'<select class="version" aria-label="Version">'+x.versions.map(v=>'<option>'+esc(v[0])+'</option>').join('')+'</select>')+(!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine||latest&&latest!==m.version?'<button class="primary" data-op="get">'+(mine?'Update':'Download')+'</button>':'')+'</article>'
  }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download packages from Browse to add them here.</p>':'')
 }
 async function action(b){
@@ -332,7 +332,7 @@ async function install(key,version,setup){
  for(const m of plan.values()){note('Downloading '+(++i)+' / '+plan.size+' · '+m.name,true);await api('download',{full:m.full})}
  if(setup&&g.loader!=='bepisloader')for(const k of Object.keys(list))if(loaders.has(k)&&k!==key)list[k].off=true
  Object.assign(list,Object.fromEntries(plan));note('Added to '+profile())
- await save();render();return true
+ await save();render(true);return true
 }
 run(async()=>{games=await api('games');bepPacks=await api('loaders');state=await api('load');styleApp();home();beginChecks()})
 </script></html>

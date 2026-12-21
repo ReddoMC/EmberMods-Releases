@@ -821,7 +821,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 0.6.0 {origin}");
+        println!("EmberMods 0.6.1 {origin}");
         return serve(server, origin, root);
     }
     let test = env::args().any(|a| a == "--desktop-test");

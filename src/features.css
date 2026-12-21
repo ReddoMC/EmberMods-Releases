@@ -225,3 +225,5 @@ body.still *,body.still *:before,body.still *:after,body.still dialog::backdrop{
 #systemSettings h3{margin:22px 0 6px}
 #systemSettings p{margin:10px 0 16px}
 #systemSettings .row{border-bottom:1px solid var(--line);padding-bottom:22px}
+
+button.installedButton:disabled{background:#39393f;color:#eeeef2;border:1px solid #525259;opacity:1;cursor:default;box-shadow:none;transform:none;filter:none}

@@ -1,9 +1,12 @@
-Ember Mods 0.6.0 | Windows x64 desktop preview
+Ember Mods 0.6.1 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 0.6.1
+- Downloaded mods show a disabled Installed button in Browse and on the installed release.
 
 Changes in 0.6.0
 - Updates are checked on startup and every six hours. Click the update in
