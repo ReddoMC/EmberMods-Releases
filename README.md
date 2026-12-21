@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the latest Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/latest)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v0.7.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v0.7.0/EmberMods-Setup-0.7.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -64,6 +64,12 @@ packaged asset, and desktop startup checks. Installer signing and publication
 remain maintainer operations using the existing release identity.
 
 ## Releases and trust
+
+v0.7.0 is a manual-download release. The automatic update channel remains on
+v0.6.4 until the maintainer can sign the v0.7.0 installer with the existing
+publisher identity and upload its matching `update.json`. The release is not
+marked as GitHub's Latest release during that period, preserving working update
+checks in installed versions. Download v0.7.0 using the link above.
 
 The updater verifies an Ed25519 signature using the embedded public key and checks the downloaded MSI's SHA-256 digest. The signature covers the platform, version and digest. This is separate from Windows Authenticode. The current MSI is not Authenticode-signed.
 

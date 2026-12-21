@@ -9,18 +9,27 @@ w.Audio=class {constructor(path){assert.equal(path,'/sound.mp3')}play(){played++
 function konami(target){for(const key of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'])target.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))}
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
 w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
-let downloads=0
+let downloads=0,launches=0,failLaunch=false,catalogActive=0,catalogPeak=0,measureCatalog=false
+const windowMessages=[]
+w.ipc={postMessage:message=>windowMessages.push(message)}
 let written,exported,saved
 const text='[Gameplay]\r\n## Help text\r\n# Default value: false\r\nEnabled = true\r\n# Setting type: Int32\r\n# Acceptable value range: From 1 to 10\r\nCount = 3\r\n# Acceptable values: Low, High\r\nMode = Low # keep me\r\n'
 const item={history:true,key:'Reddo-Mod',name:'Mod',description:'Example',owner:'Reddo',url:'https://thunderstore.io/package/Reddo/Mod/',versions:[['2.0.0',[],111,'2025-01-01',23,'Release description']],downloads:23,updated:'2025-01-01'}
 const catalog=[item]
 w.fetch=async(_,args)=>{
  const m=JSON.parse(args.body)
+ if(m.op==='launch'){launches++;if(failLaunch)throw Error('Simulated launch failure')}
+ if(measureCatalog&&m.op==='index')return {ok:true,json:async()=>['1','2','3','4']}
+ if(measureCatalog&&m.op==='chunk'){
+  catalogPeak=Math.max(catalogPeak,++catalogActive)
+  await new Promise(resolve=>setTimeout(resolve,30));catalogActive--
+  return {ok:true,json:async()=>[]}
+ }
  if(m.op==='writeCfg')written=m
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
- const result={activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ const result={running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
 }
@@ -168,6 +177,21 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(saved.preferences.launchAction,'minimize')
  assert.equal(saved.preferences.catalogWorkers,'1')
  assert(w.document.body.classList.contains('hideActivity'))
+ await click('#launch')
+ assert.equal(launches,1)
+ assert.equal(windowMessages.filter(m=>m==='min').length,1)
+ failLaunch=true
+ await click('#launch')
+ assert.equal(launches,2)
+ assert.equal(windowMessages.filter(m=>m==='min').length,1)
+ assert($('#status').textContent.includes('Simulated launch failure'))
+ failLaunch=false
+ await click('nav button:first-child')
+ measureCatalog=true
+ await click('#refresh')
+ for(let i=0;i<30&&($('#progress').textContent.includes('Connecting')||catalogActive);i++)await wait()
+ assert.equal(catalogPeak,1)
+ measureCatalog=false
  await click('#library')
  assert.equal($('.tile').dataset.id,'0') // Most played before alphabetically earlier game
  await click('#settings')
