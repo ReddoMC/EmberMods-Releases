@@ -21,6 +21,10 @@
             <Component Id="Application" Guid="{774B3AA8-5253-4844-AC33-C24A25B88AB4}" Win64="yes">
               <RegistryValue Root="HKCU" Key="Software\EmberMods\Setup" Name="Version" Value="$(var.Version)" Type="string" KeyPath="yes"/>
               <File Id="EmberExe" Source="$(var.Source)\EmberMods.exe"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\.emberpack" Value="EmberMods.Profile" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\EmberMods.Profile" Value="Ember Mods profile pack" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\EmberMods.Profile\DefaultIcon" Value="&quot;[#EmberExe]&quot;,0" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\EmberMods.Profile\shell\open\command" Value="&quot;[#EmberExe]&quot; &quot;%1&quot;" Type="string"/>
               <File Id="WebViewLoader" Source="$(var.Source)\WebView2Loader.dll"/>
               <File Id="Readme" Source="$(var.Source)\README.txt"/>
               <File Id="FontLicense" Source="$(var.Source)\Poppins-LICENSE.txt"/>
@@ -48,7 +52,14 @@
     </Feature>
     <Property Id="DESKTOPLINK" Value="1" Secure="yes"/>
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER"/>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Ember Mods"/>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1"/>
+    <CustomAction Id="LaunchEmberMods" FileKey="EmberExe" ExeCommand="" Execute="immediate" Return="asyncNoWait" Impersonate="yes"/>
+    <InstallExecuteSequence>
+      <Custom Action="LaunchEmberMods" After="InstallFinalize">NOT (REMOVE~="ALL") AND UILevel &lt; 5</Custom>
+    </InstallExecuteSequence>
     <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchEmberMods" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT (REMOVE~="ALL")</Publish>
       <UIRef Id="WixUI_InstallDir"/>
       <Dialog Id="EmberWelcome" Width="370" Height="230" Title="Install Ember Mods">
         <Control Id="Logo" Type="Icon" IconSize="48" X="20" Y="19" Width="48" Height="48" Text="Ember.ico"/>

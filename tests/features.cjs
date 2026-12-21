@@ -29,7 +29,7 @@ w.fetch=async(_,args)=>{
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
- const result={running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ const result={installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.ember.zip',previewImport:{r2:true,profile:'Friends',mods:[],files:['example.cfg']},browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
 }
@@ -37,6 +37,11 @@ const wait=()=>new Promise(r=>setTimeout(r,25))
 async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q).click();await wait()}
 ;(async()=>{
  w.eval($('script').textContent);await wait()
+ assert($('#startup').hidden)
+ assert.equal($('.tile').dataset.id,'0') // Default: last played before alphabetically earlier unplayed game
+ await click('[data-shelf="installed"]')
+ assert.equal(w.document.querySelectorAll('.tile').length,1)
+ await click('[data-shelf="all"]')
  assert($('[data-activity="0"]').textContent.includes('2 h 1 min modded'))
  assert($('[data-activity="0"]').textContent.includes('Playing now'))
  assert($('[data-activity="1"]').textContent.includes('Last played: Never'))
@@ -50,6 +55,8 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal($('.star').getAttribute('aria-pressed'),'true')
  await click('.tile')
  assert($('article.reddoGlow'))
+ assert.equal($('#list .version'),null)
+ assert.equal($('#list [data-op="history"]'),null)
  assert($('.downloadsCount svg'));await click('.modTitle')
  assert($('.overview.reddoGlow'))
  assert.equal($('#readme').textContent,'Read me')
@@ -104,6 +111,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  $('#modal').returnValue='ok';$('#modal').close();await wait()
  assert($('#updateAll').disabled)
  assert.equal($('[data-op="toggle"]').textContent,'Enable')
+ assert($('article.modDisabled .disabledTag'))
  assert.equal(downloads,5)
  await click('nav button:nth-child(4)')
  assert($('#consoleView').textContent.includes('Preparing profile'))
@@ -142,7 +150,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('nav button:nth-child(5)');await click('#browseDir');await click('#save')
  assert.equal(saved[0].folder,'D:\\Example')
  await click('#settings')
- await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));await click('[data-pref="appearance"]')
+ await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));assert($('#systemSettings').textContent.includes('Made by Reddo (AI-Assisted)'));await click('[data-pref="appearance"]')
  await click('[data-palette="blue"]');await click('#optionsSave')
  assert.equal(saved.preferences.accent,'blue')
  await click('#settings')
@@ -152,17 +160,14 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('#optionsSave')
  assert.equal(saved.preferences.primary,'#ac3377')
  await click('#settings')
- $('#pref-background').value='hyperglass'
- $('#pref-background').dispatchEvent(new w.Event('change'))
- assert.equal(w.document.body.dataset.background,'hyperglass')
- $('#pref-glassStrength').value='vivid'
- $('#pref-glassStrength').dispatchEvent(new w.Event('change'))
- assert.equal(w.document.body.dataset.glass,'vivid')
+ $('#pref-borderGlow').value='vivid'
+ $('#pref-borderGlow').dispatchEvent(new w.Event('change'))
+ assert.equal(w.document.body.dataset.glow,'vivid')
+ assert.equal($('#pref-background'),null)
  await click('#optionsCancel')
- assert.equal(w.document.body.dataset.background,'solid')
+ assert.equal(w.document.body.dataset.glow,'off')
  await click('#settings')
- $('#pref-background').value='hyperglass'
- $('#pref-glassStrength').value='subtle'
+ $('#pref-borderGlow').value='subtle'
  await click('[data-pref="playSettings"]')
  $('#pref-tracking').value='off'
  $('#pref-cardActivity').value='hide'
@@ -171,8 +176,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  $('#pref-order').value='playtime'
  $('#pref-catalogWorkers').value='1'
  await click('#optionsSave')
- assert.equal(saved.preferences.background,'hyperglass')
- assert.equal(saved.preferences.glassStrength,'subtle')
+ assert.equal(saved.preferences.borderGlow,'subtle')
  assert.equal(saved.preferences.tracking,'off')
  assert.equal(saved.preferences.launchAction,'minimize')
  assert.equal(saved.preferences.catalogWorkers,'1')
@@ -203,7 +207,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('[data-shelf="all"]')
  assert.equal($('.tile').dataset.id,'1')
  assert.equal(w.document.body.classList.contains('hideActivity'),false)
- console.log('Activity and settings passed: playtime, last played, unplayed games, sorting, glass preview/cancel/save, tracking privacy, launch and connection preferences')
+ console.log('Activity and settings passed: playtime, last played, unplayed games, sorting, glow preview/cancel/save, tracking privacy, launch and connection preferences')
  console.log('Mock UI passed: favorites, r2z, code creation opt-in and preview, palette and hex colors')
  console.log('Mock UI passed: detail page, typed edits, comments and CRLF, export selection, folder and preferences')
 })().finally(()=>w.close())

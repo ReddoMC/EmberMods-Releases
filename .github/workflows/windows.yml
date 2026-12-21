@@ -75,19 +75,23 @@ jobs:
           name: EmberMods-windows-x64
           path: builds/v*/
           if-no-files-found: error
-      - name: Stage v0.7.0 installer on its draft release
-        if: github.ref == 'refs/heads/release/v0.7.0'
+      - name: Stage installer on its draft release
+        if: startsWith(github.ref, 'refs/heads/release/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $draft=gh release view v0.7.0 --json isDraft --jq .isDraft
-          if ($LASTEXITCODE -or $draft -ne 'true') { throw 'Only an existing draft release may receive staged assets' }
-          $msi=Get-Item builds/v0.7.0/EmberMods-Setup-0.7.0-x64.msi
+          $version=(Get-Content Cargo.toml | Select-String '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          $tag="v$version"
+          $draft=gh release view $tag --json isDraft --jq .isDraft
+          if ($LASTEXITCODE) { throw 'Create the draft release before staging installer assets' }
+          if ($draft -ne 'true') { Write-Output 'Published release left unchanged'; exit 0 }
+          $msi=Get-Item "builds/$tag/EmberMods-Setup-$version-x64.msi"
           $hash=(Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $sums=Join-Path $msi.DirectoryName 'SHA256SUMS.txt'
           "$hash  $($msi.Name)" | Set-Content $sums -Encoding ascii
-          gh release upload v0.7.0 $msi.FullName $sums
+          gh release upload $tag $msi.FullName $sums
           if ($LASTEXITCODE) { throw 'Draft release asset upload failed' }
-          Write-Output "::notice::Staged v0.7.0 MSI SHA256: $hash"
+          Write-Output "::notice::Staged $tag MSI SHA256: $hash"

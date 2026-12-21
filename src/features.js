@@ -21,7 +21,7 @@ function selectedFiles(){return [...document.querySelectorAll('.cfgCheck:checked
 async function exportProfile(){
  const files=await api('configs')
  openSheet('Share '+profile(),g.name+' / Export',
- '<div class="formats"><button data-format="r2z" class="selected"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button><button data-format="zip"><strong>Ember Mods</strong><small>Local .ember.zip</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
+ '<div class="formats"><button data-format="r2z" class="selected"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button><button data-format="zip"><strong>Ember Mods</strong><small>Local .emberpack</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
  '<button id="exportNow" class="primary">Save .r2z file</button>')
  fileSelection()
  let format='r2z'
@@ -29,7 +29,7 @@ async function exportProfile(){
   format=next
   document.querySelectorAll('[data-format]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.format===format))
   $('method').textContent=format==='code'?'This uploads the package list and selected configs to Thunderstore. Anyone with the code can download them. Remove sensitive files first.':format==='r2z'?'Send this file to a friend. In r2modman, select the same game and import a local profile.':'Create a local ZIP for another Ember Mods user. No data will be uploaded.'
-  $('exportNow').textContent=format==='code'?'Upload and create code':format==='r2z'?'Save .r2z file':'Save ZIP'
+  $('exportNow').textContent=format==='code'?'Upload and create code':format==='r2z'?'Save .r2z file':'Save .emberpack'
  }
  document.querySelectorAll('[data-format]').forEach(btn=>btn.onclick=()=>{if(!busy)select(btn.dataset.format)})
  select(format)
@@ -48,7 +48,7 @@ async function exportProfile(){
 }
 async function importProfile(){
  openSheet('Import profile',g.name,
- '<button class="pickFile" id="chooseArchive"><strong>Choose a profile file</strong><small>r2modman .r2z or Ember Mods .ember.zip</small></button><div class="divider">or paste a profile code</div><input id="codeInput" class="codeBox" maxlength="64" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" aria-label="r2modman profile code"><p>Choose the same game as your friend. Your current profiles stay intact.</p>',
+ '<button class="pickFile" id="chooseArchive"><strong>Choose a profile file</strong><small>r2modman .r2z or Ember Mods .emberpack (legacy ZIPs also supported)</small></button><div class="divider">or paste a profile code</div><input id="codeInput" class="codeBox" maxlength="64" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" aria-label="r2modman profile code"><p>Choose the same game as your friend. Your current profiles stay intact.</p>',
  '<button id="resolveCode" class="primary">Review code</button>')
  $('chooseArchive').onclick=submitSheet(()=>reviewImport())
  $('resolveCode').onclick=submitSheet(async()=>{
@@ -59,8 +59,8 @@ async function importProfile(){
  })
  $('codeInput').onkeydown=e=>{if(e.key==='Enter')$('resolveCode').click()}
 }
-async function reviewImport(code){
- const info=await api('previewImport',code?{code}:{})
+async function reviewImport(code,provided){
+ const info=provided||await api('previewImport',code?{code}:{})
  if(!info)return
  let base=info.profile.replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,32)||'Imported'
  if(!/^[a-z0-9]/i.test(base))base='Imported'
@@ -68,21 +68,38 @@ async function reviewImport(code){
  let n=base,i=2
  while(exists(n))n=base+' '+i++
  openSheet('Import profile',g.name+' / '+info.mods.length+' packages',
- (info.r2?'<p>r2modman files do not specify a game. Check that this profile is for <strong>'+esc(g.name)+'</strong>.</p>':'')+(info.skipped?'<p>'+Number(info.skipped)+' unsupported files outside the selected loader’s configuration were skipped.</p>':'')+'<label>New profile name<input id="importName" maxlength="40" value="'+esc(n)+'"></label><p>Only import files from people you trust. Missing packages will be downloaded. No game will be launched.</p><details><summary>Review packages</summary><div class="fileList">'+info.mods.map(m=>'<div>'+esc(m.full)+(m.enabled?'':' · Disabled')+'</div>').join('')+'</div></details>'+chooseFiles(info.files),
- '<button class="primary" id="importNow">Import into new profile</button>')
+ (info.r2?'<p>r2modman files do not specify a game. Check that this profile is for <strong>'+esc(g.name)+'</strong>.</p>':'')+(info.skipped?'<p>'+Number(info.skipped)+' unsupported files outside the selected loader’s configuration were skipped.</p>':'')+ '<label>Import into<select id="importTarget"><option value="">New profile</option>'+Object.keys(library().profiles).map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('')+'</select></label><label id="newProfileRow">New profile name<input id="importName" maxlength="40" value="'+esc(n)+'"></label><p>Existing profiles are synchronized to this pack’s exact mod list. Only missing ZIPs are downloaded. Selected configs replace matching files after a backup; unselected configs stay intact. Changes to mods apply on next launch.</p><div id="importPlan" class="importPlan" role="status">Checking packages…</div><details open><summary>Review packages</summary><div class="importPackages">'+info.mods.map(m=>{
+ const parts=m.full.split('-'),owner=parts.shift(),version=parts.pop(),name=parts.join('-')
+ return '<div class="importMod"><img loading="lazy" alt="" src="https://ccdn.thunderstore.io/live/repository/icons/'+encodeURIComponent(m.full)+'.png"><div class="grow"><strong>'+esc(name)+'</strong><small>'+esc(owner)+' · v'+esc(version)+'</small></div>'+(!m.enabled?'<span class="disabledTag">Disabled</span>':'')+'</div>'
+ }).join('')+'</div></details>'+chooseFiles(info.files),
+ '<button class="primary" id="importNow" disabled>Import profile</button>')
  fileSelection()
+ let plan,planSerial=0
+ async function refreshPlan(){
+  const serial=++planSerial,target=$('importTarget').value
+  $('newProfileRow').hidden=!!target;$('importNow').disabled=true
+  try{
+   const result=await api('importPlan',{existing:!!target,target})
+   if(serial!==planSerial)return
+   plan=result
+   $('importPlan').textContent=result.added+' added · '+result.changed+' changed · '+result.kept+' unchanged · '+result.removed+' removed · '+result.downloads.length+' downloads'
+   $('importNow').textContent=target?'Update '+target:'Import into new profile';$('importNow').disabled=false
+  }catch(e){if(serial===planSerial)$('importPlan').textContent=e.message}
+ }
+ $('importTarget').onchange=()=>{if(!busy)refreshPlan()}
+ await refreshPlan()
  $('importNow').onclick=submitSheet(async()=>{
-  const newName=$('importName').value.trim(),files=selectedFiles()
-  if(exists(newName)||!/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(newName)||/^(con|nul|prn|aux|com\d|lpt\d)$/i.test(newName))throw Error('Choose a unique profile name using letters, numbers, spaces, - or _.')
+  const target=$('importTarget').value,newName=$('importName').value.trim(),files=selectedFiles()
+  if(!target&&(exists(newName)||!/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(newName)||/^(con|nul|prn|aux|com\d|lpt\d)$/i.test(newName)))throw Error('Choose a unique profile name using letters, numbers, spaces, - or _.')
+  if(!plan)throw Error('Wait for the import plan')
+  if(target&&!await ready())return
   let count=0
-  for(const entry of info.mods){
-   $('sheetStatus').textContent='Restoring '+(++count)+' / '+info.mods.length+' · '+entry.full
-   await api('download',{full:entry.full})
-  }
-  state=await api('commitImport',{newName,files})
-  sheet.close();tab='My mods';filter='';shell();note('Imported '+newName)
+  for(const full of plan.downloads){$('sheetStatus').textContent='Downloading '+(++count)+' / '+plan.downloads.length+' · '+full;await api('download',{full})}
+  state=await api('commitImport',{newName,target,existing:!!target,expectedMods:plan.expectedMods,files,folder:library().folder})
+  sheet.close();tab='My mods';filter='';shell();note('Imported '+(target||newName))
  })
 }
+
 
 async function configs(){
  const container=$('body')
@@ -198,6 +215,21 @@ async function editor(file){
  draw()
 }
 
+let installedGames={}
+async function refreshInstalled(){installedGames=await api('installed')}
+async function checkOpenRequest(){
+ const request=await api('openRequest')
+ if(!request)return
+ win('show')
+ if(request.preview){await openGame(request.id);await reviewImport(undefined,request.preview)}
+}
+let glowFrame=0
+window.addEventListener('pointermove',event=>{
+ if(document.body.dataset.glow==='off'||glowFrame)return
+ const x=event.clientX,y=event.clientY
+ const apply=()=>{document.documentElement.style.setProperty('--pointer-x',x+'px');document.documentElement.style.setProperty('--pointer-y',y+'px');glowFrame=0}
+ glowFrame=window.requestAnimationFrame?window.requestAnimationFrame(apply):setTimeout(apply,16)
+})
 // Activity is separate from editable library state so ordinary saves cannot
 // overwrite background process checkpoints.
 let gameActivity={},activityWarning=''
@@ -213,7 +245,8 @@ function activityMarkup(id){
 }
 function gameOrder(a,b){
  const order=libraryFilter==='recent'?'recent':prefs().order
- const value=x=>order==='playtime'?(gameActivity[x.id]?.moddedMs||0):order==='played'?(gameActivity[x.id]?.lastPlayed||0):order==='recent'?(state[x.id]?.last||0):0
+ if(order==='smart'){const favorites=new Set(state.favorites||[]);const difference=Number(favorites.has(b.id))-Number(favorites.has(a.id));if(difference)return difference}
+ const value=x=>order==='playtime'?(gameActivity[x.id]?.moddedMs||0):(order==='played'||order==='smart')?(gameActivity[x.id]?.lastPlayed||0):order==='recent'?(state[x.id]?.last||0):0
  return value(b)-value(a)||a.name.localeCompare(b.name)
 }
 async function refreshActivity(){
@@ -231,25 +264,24 @@ const palettes={
  orange:['Copper','#ff8b45','#18110f','#291f1b']
 }
 function appPreferences(){
- const base={updates:'auto',density:'comfortable',order:'recent',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',background:'solid',glassStrength:'balanced',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
+ const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
  const p={...base,...state.preferences},colors=palettes[p.accent]||palettes.red
  return {primary:colors[1],canvas:colors[2],surface:colors[3],...p}
 }
 const options={
- background:['Background style',{solid:'Solid',hyperglass:'Hyperglass'}],
- glassStrength:['Glass intensity',{subtle:'Subtle',balanced:'Balanced',vivid:'Vivid'}],
+ borderGlow:['Flame border glow',{off:'Off',subtle:'Subtle',vivid:'Vivid'}],
  tracking:['Modded playtime tracking',{on:'Enabled',off:'Disabled'}],
  cardActivity:['Playtime & last played',{show:'Show',hide:'Hide'}],
  launchAction:['After a successful launch',{stay:'Keep app open',minimize:'Minimize app'}],
  catalogWorkers:['Catalog connections',{'1':'1 · Low bandwidth','2':'2 · Balanced','4':'4 · Fast'}],
- shelf:['Start library on',{all:'All games',recent:'Recent',favorites:'Favorites'}],
+ shelf:['Start library on',{all:'All games',recent:'Recent',favorites:'Favorites',installed:'Installed'}],
  updates:['Check for updates',{auto:'Automatically',manual:'Manually'}],
  density:['Spacing',{comfortable:'Relaxed',compact:'Compact'}],
  scale:['Interface size',{'90':'90%','100':'100%','110':'110%','120':'120%'}],
  art:['Library artwork',{banner:'Wide banners',cover:'Local covers',plain:'Text only'}],
  motion:['Transitions',{auto:'Follow Windows',off:'Reduced motion'}],
  icons:['Mod images',{show:'Show images',hide:'Hide images'}],
- order:['Library order',{recent:'Recently opened',played:'Last played',playtime:'Modded playtime',abc:'Alphabetical'}],
+ order:['Library order',{smart:'Favorites → last played → name',recent:'Recently opened',played:'Last played',playtime:'Modded playtime',abc:'Alphabetical'}],
  landing:['Open games to',{'Browse':'Browse','My mods':'My mods','Configs':'Configs','Logs':'Logs','Settings':'Settings'}],
  sorting:['Sort mods by',{Downloads:'Downloads','Recently updated':'Recently updated',Name:'Name'}],
  pageSize:['Mods per page',{'20':'20','40':'40','80':'80','120':'120'}],
@@ -269,8 +301,7 @@ function styleApp(p=prefs()){
  document.body.classList.toggle('noArtwork',p.icons==='hide')
  document.body.classList.toggle('still',p.motion==='off')
  document.body.dataset.art=p.art
- document.body.dataset.background=p.background
- document.body.dataset.glass=p.glassStrength
+ document.body.dataset.glow=p.borderGlow
  document.body.classList.toggle('hideActivity',p.cardActivity==='hide')
 }
 const colorFields={primary:'Accent',canvas:'Background',surface:'Panels'}
@@ -298,7 +329,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['background','glassStrength','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Hyperglass layers frosted panels over a luminous background inside the app. It does not expose your desktop. Solid panels are used if blur is unavailable.</p></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.7.0</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>The flame border follows your accent color and grows brighter near your pointer. Reduced motion keeps the glow still.</p></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.0.0</h3><p>Made by Reddo (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
   for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}

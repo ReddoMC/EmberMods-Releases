@@ -1,9 +1,27 @@
-Ember Mods 0.7.0 | Windows x64 desktop preview
+Ember Mods 1.0.0 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 1.0.0
+- Default library order: favorites first, then last modded start, then name.
+  Settings includes alternative sorting and an Installed shelf for Steam games.
+- Version labels in mod lists are no longer misleading dropdowns. Select a mod
+  to choose versions in its details. Disabled mods have a badge, dashed border
+  and desaturated icon.
+- The logo follows your accent. Startup shows the flame icon and loading bar.
+  Hyperglass is replaced by an optional pointer-reactive flame border glow.
+- Import into a new or existing profile. Review mod cards and disabled badges,
+  plus added/changed/kept/removed counts. Matching cached packages are reused.
+  Existing profiles synchronize to the exact pack list. Selected configs are
+  backed up before replacement; unselected configs and other profiles stay.
+- Exports use .emberpack. Double-click one to open its matching game's import
+  review, including when Ember Mods is already running. Review before applying.
+  Legacy .ember.zip and .r2z imports remain supported.
+- Windows Setup can launch Ember Mods when finished. Passive app updates launch
+  the new version automatically. App & updates credits Reddo (AI-Assisted).
 
 Changes in 0.7.0
 - Each game shows cumulative modded playtime and its last modded start. Activity

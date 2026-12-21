@@ -87,12 +87,13 @@ dialog select{width:190px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* feature-styles */
 </style>
+<div id="startup" role="status" aria-label="Starting Ember Mods"><span class="flameMark"></span><progress id="startupProgress" max="100" value="5" aria-label="Loading"></progress><span id="startupText" class="srOnly">Loading Ember Mods</span></div><div id="borderGlow" aria-hidden="true"></div>
 <header id="chrome">
-<div class="brand"><img src="/logo.svg" alt="Ember Mods"></div>
+<div class="brand" aria-label="Ember Mods"><span class="flameMark"></span><strong>ember mods</strong></div>
 <button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
 <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
 <div class="grow" id="drag"></div>
-<button id="available" hidden></button><small>v0.7.0</small><div class="controls">
+<button id="available" hidden></button><small>v1.0.0</small><div class="controls">
 <button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
 <button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
 <button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
@@ -173,20 +174,21 @@ function packs(){return records.filter(x=>loaders.has(x.key))}
 function activePack(){return Object.keys(mods()).find(key=>loaders.has(key)&&!mods()[key].off)}
 function home(){
  $('library').classList.add('on');window.scrollTo(0,0);epoch++;g=null;records=[];note('')
- page.innerHTML='<div class="libraryTop"><h1>Library</h1><span id="count"></span><div class="grow"></div><div class="searchBox"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg><input id="search" placeholder="Find a game…" aria-label="Search games"><kbd>Ctrl K</kbd></div></div><div class="shelf"><button data-shelf="all">All games</button><button data-shelf="recent">Recent</button><button data-shelf="favorites">Favorites</button><div class="grow"></div><select id="type" aria-label="Filter by loader"><option value="">All loaders</option></select></div><div class="grid" id="grid"></div>'
+ page.innerHTML='<div class="libraryTop"><h1>Library</h1><span id="count"></span><div class="grow"></div><div class="searchBox"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg><input id="search" placeholder="Find a game…" aria-label="Search games"><kbd>Ctrl K</kbd></div></div><div class="shelf"><button data-shelf="all">All games</button><button data-shelf="recent">Recent</button><button data-shelf="favorites">Favorites</button><button data-shelf="installed">Installed</button><button id="scanInstalled" title="Refresh installed Steam games">↻</button><div class="grow"></div><select id="type" aria-label="Filter by loader"><option value="">All loaders</option></select></div><div class="grid" id="grid"></div>'
  transition(page)
  for(const id of [...new Set(games.map(x=>x.loader))].sort())$('type').add(new Option(names[id]||id,id))
  function draw(){
   const q=$('search').value.toLowerCase().trim(),fav=state.favorites||[]
-  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort(gameOrder)
+  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:libraryFilter==='installed'?installedGames[x.id]:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort(gameOrder)
   $('count').textContent=items.length
   document.querySelectorAll('[data-shelf]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.shelf===libraryFilter))
   $('grid').innerHTML=items.map(x=>{
    const starred=fav.includes(x.id),current=state[x.id]?.current
    return '<div class="gameCard"><button class="tile" data-id="'+x.id+'">'+banner(x)+'<span class="caption"><strong>'+esc(x.name)+'</strong><small>'+esc(loaderName(x))+(current?' <i></i> '+esc(current):'')+'</small><span class="gameActivity" data-activity="'+x.id+'">'+activityMarkup(x.id)+'</span></span></button><button class="star" aria-label="Favorite '+esc(x.name)+'" aria-pressed="'+starred+'" data-star="'+x.id+'"><svg viewBox="0 0 24 24"><path d="M12 2.7l2.93 5.94 6.56.95-4.75 4.63 1.12 6.53L12 17.67l-5.86 3.08 1.12-6.53-4.75-4.63 6.56-.95Z"/></svg></button></div>'
-  }).join('')||'<div class="empty"><img src="/mark.svg" alt=""><h3>'+(q||$('type').value?'No games found':libraryFilter==='favorites'?'Star a game to keep it here':'Open a game to see it here')+'</h3></div>'
+  }).join('')||'<div class="empty"><img src="/mark.svg" alt=""><h3>'+(q||$('type').value?'No games found':libraryFilter==='favorites'?'Star a game to keep it here':libraryFilter==='installed'?'No installed Steam games found':'Open a game to see it here')+'</h3></div>'
  }
  $('type').onchange=draw;$('search').oninput=draw
+ $('scanInstalled').onclick=()=>run(async()=>{await refreshInstalled();draw()})
  document.querySelectorAll('[data-shelf]').forEach(btn=>btn.onclick=()=>{libraryFilter=btn.dataset.shelf;draw();transition($('grid'))})
  draw()
  $('grid').onclick=e=>{const b=e.target.closest('button');if(b)run(async()=>{
@@ -194,12 +196,15 @@ function home(){
  const id=+b.dataset.star,fav=new Set(state.favorites||[])
  if(fav.has(id))fav.delete(id);else fav.add(id)
  state.favorites=[...fav];await save()
- if(libraryFilter==='favorites')draw();else b.setAttribute('aria-pressed',String(fav.has(id)))
+ draw()
  return
  }
- g=games[+b.dataset.id];loaders=new Set(g.packs||bepPacks);$('library').classList.remove('on');window.scrollTo(0,0);state[g.id]??={current:'Default',profiles:{Default:{}},folder:''};if(!library().folder&&!library().manualFolder&&prefs().detect==='auto')library().folder=await api("detect")||"";library().last=Date.now();await save()
- filter='';sort=prefs().sorting;tab=prefs().landing;shell();transition(page);load()
+ await openGame(+b.dataset.id)
  })}
+}
+async function openGame(id){
+ g=games[id];loaders=new Set(g.packs||bepPacks);$('library').classList.remove('on');window.scrollTo(0,0);state[g.id]??={current:'Default',profiles:{Default:{}},folder:''};if(!library().folder&&!library().manualFolder&&prefs().detect==='auto')library().folder=await api("detect")||"";library().last=Date.now();await save()
+ filter='';sort=prefs().sorting;tab=prefs().landing;shell();transition(page);load()
 }
 async function load(){
  const token=++epoch;catalogLoading=true;records=[];progress='Connecting to Thunderstore…';render()
@@ -321,7 +326,7 @@ function render(force=false){
  $('list').innerHTML=items.slice(0,limit).map(x=>{
  const m=mods()[x.key],latest=x.versions[0]?.[0]
  const url='<button class="modTitle">'+esc(x.name)+'</button>'
- return '<article class="'+authorStyle(x)+'" data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':x.history?'<button data-op="history" title="View versions">v'+esc(latest)+' ▾</button>':'<select class="version" aria-label="Version">'+x.versions.map(v=>'<option>'+esc(v[0])+'</option>').join('')+'</select>')+(m&&newer(latest,m.version)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">Download</button>':'')+'</article>'
+ return '<article class="'+authorStyle(x)+(m?.off?' modDisabled':'')+'" data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+(m?.off?'<span class="disabledTag">Disabled</span>':'')+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':'<span class="modVersion">v'+esc(latest||m?.version||'')+'</span>')+(m&&newer(latest,m.version)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">Download</button>':'')+'</article>'
  }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download packages from Browse to add them here.</p>':'')
 }
 async function action(b){
@@ -371,6 +376,18 @@ async function install(key,version,setup){
  Object.assign(list,Object.fromEntries(plan));note('Added to '+profile())
  await save();render(true);return true
 }
-run(async()=>{games=await api('games');bepPacks=await api('loaders');state=await api('load');styleApp();libraryFilter=prefs().shelf;await refreshActivity();home();beginChecks();setInterval(()=>refreshActivity().catch(()=>{}),10000)})
+async function startup(){
+ try{
+  games=await api('games');$('startupProgress').value=25
+  bepPacks=await api('loaders');state=await api('load');styleApp();$('startupProgress').value=60
+  libraryFilter=prefs().shelf;await refreshActivity()
+  await refreshInstalled();$('startupProgress').value=90
+  home();$('startupProgress').value=100;$('startup').hidden=true
+  beginChecks();await checkOpenRequest()
+  setInterval(()=>refreshActivity().catch(()=>{}),10000)
+  setInterval(()=>{if(!busy&&!sheet.open)run(checkOpenRequest)},1000)
+ }catch(e){$('startupText').classList.remove('srOnly');$('startupText').textContent=e.message;const retry=document.createElement('button');retry.textContent='Retry';retry.onclick=()=>{retry.remove();startup()};$('startup').append(retry)}
+}
+startup()
 </script></html>
 

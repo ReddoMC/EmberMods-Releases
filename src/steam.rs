@@ -35,6 +35,64 @@ pub fn libraries(root: &Path) -> Vec<PathBuf> {
     }
     roots
 }
+// Read each library's installed manifests once, rather than running registry
+// detection separately for every catalog entry. A catalog Steam ID alone is not
+// evidence that the game is installed.
+pub fn installed_at(root: &Path, games: &V) -> V {
+    let mut installed = serde_json::Map::new();
+    for library in libraries(root) {
+        let apps = library.join("steamapps");
+        for entry in fs::read_dir(&apps).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.starts_with("appmanifest_") || !name.ends_with(".acf") {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            let Some(app) = text.lines().find_map(|line| field(line, "appid")) else {
+                continue;
+            };
+            if !app.bytes().all(|b| b.is_ascii_digit()) || name != format!("appmanifest_{app}.acf")
+            {
+                continue;
+            }
+            let flags = text
+                .lines()
+                .find_map(|line| field(line, "StateFlags"))
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0);
+            if flags & 4 == 0 {
+                continue;
+            }
+            let Some(folder) = text
+                .lines()
+                .find_map(|line| field(line, "installdir"))
+                .filter(|v| valid(v))
+            else {
+                continue;
+            };
+            let folder = apps.join("common").join(folder);
+            if !folder.is_dir() {
+                continue;
+            }
+            for game in games
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|g| s(&g["steam"]) == app)
+            {
+                installed.insert(game["id"].to_string(), json!(folder));
+            }
+        }
+    }
+    V::Object(installed)
+}
+pub fn installed(games: &V) -> V {
+    root()
+        .map(|root| installed_at(&root, games))
+        .unwrap_or_else(|| json!({}))
+}
 // A Steam ID in the catalog alone is insufficient for a user-selected folder.
 pub fn command(root: &Path, app: &str, dir: &Path) -> Option<Command> {
     if app.is_empty()
@@ -114,6 +172,15 @@ mod tests {
         assert!(args[7].ends_with("coreclr.dll"));
         assert!(command(&root, "3405340", &library).is_none());
         assert!(command(&root, "999", &dir).is_none());
+        fs::write(
+            library.join("steamapps/appmanifest_3405340.acf"),
+            "\"appid\" \"3405340\"\n\"installdir\" \"Megabonk\"\n\"StateFlags\" \"4\"",
+        )?;
+        let games = json!([{"id":0,"steam":"3405340"},{"id":1,"steam":"999"}]);
+        assert!(installed_at(&root, &games)["0"].is_string());
+        assert!(installed_at(&root, &games)["1"].is_null());
+        fs::remove_dir_all(&dir)?;
+        assert!(installed_at(&root, &games)["0"].is_null());
         fs::remove_dir_all(root)?;
         Ok(())
     }
