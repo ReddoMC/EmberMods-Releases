@@ -10,6 +10,7 @@ include!(concat!(env!("OUT_DIR"), "/covers.rs"));
 mod running;
 mod playtime;
 mod activity;
+mod opening;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value as V, json};
 use std::os::windows::process::CommandExt;
@@ -481,6 +482,8 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let id = input["id"].as_u64().unwrap_or(0) as usize;
     let g = &games[id];
     ensure!(g.is_object(), "Unknown game");
+    if op == "openRequest" { return opening::next(root, games); }
+    if op == "installed" { return Ok(steam::installed(games)); }
     if op == "activity" {
         return Ok(activity::snapshot());
     }
@@ -606,7 +609,13 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         activity::enabled(input["state"]["preferences"]["tracking"] != "off");
         return Ok(json!(true));
     }
+    if op == "importPlan" { return profiles::plan(root, g, &input); }
     if op == "commitImport" {
+        if input["existing"] == true {
+            let state: V = serde_json::from_slice(&fs::read(root.join("library.json"))?)?;
+            let folder = s(&state[id.to_string()]["folder"]);
+            if !folder.is_empty() { running::guard(g, Path::new(folder), op, &input)?; }
+        }
         return profiles::import(root, g, &input);
     }
     let name = s(&input["profile"]);
@@ -863,12 +872,17 @@ fn start() -> Result<()> {
     };
     let root = PathBuf::from(env::var("LOCALAPPDATA")?).join("EmberMods");
     fs::create_dir_all(&root)?;
+    let testing = env::args().any(|arg| matches!(arg.as_str(), "--desktop-test" | "--no-browser"));
+    let instance = if testing { None } else {
+        opening::enqueue(&root)?;
+        match opening::Instance::acquire(&root)? { Some(instance) => Some(instance), None => return Ok(()) }
+    };
     activity::start(&root)?;
     logs::cleanup(root.clone());
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 0.7.0 {origin}");
+        println!("EmberMods 1.0.0 {origin}");
         return serve(server, origin, root);
     }
     let test = env::args().any(|a| a == "--desktop-test");
@@ -915,11 +929,12 @@ fn start() -> Result<()> {
         window.set_visible(true)
     }
     events.run(move |event, _, flow| {
-        let _keep_alive = (&view, &window, &context);
+        let _keep_alive = (&view, &window, &context, &instance);
         *flow = ControlFlow::Wait;
         if let Event::UserEvent(ref action) = event {
             use tao::window::ResizeDirection::*;
             match action.as_str() {
+                "show" => { window.set_visible(true); window.set_minimized(false); },
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
                 "close" => *flow = ControlFlow::Exit,

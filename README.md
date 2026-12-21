@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v0.7.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v0.7.0/EmberMods-Setup-0.7.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.0.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.0/EmberMods-Setup-1.0.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -37,13 +37,28 @@ seconds in `%LOCALAPPDATA%\EmberMods\playtime.json`, separately from profile
 settings. Standard launches and time spent browsing are excluded; earlier
 versions' playtime is not reconstructed. Closing Ember Mods stops tracking.
 
-Under **Settings → Appearance**, choose **Hyperglass** for a luminous background
-and frosted panels inside the app, with three intensity levels and live preview.
-It does not make the Windows desktop visible. Solid panels provide a fallback
-when backdrop blur is unavailable. The Library and Playtime & launches settings
-also control activity visibility, tracking, last played / playtime ordering,
-startup shelf, catalog connections, and minimizing after launch. Tracking data
-stays on this computer; disabling tracking preserves existing history.
+In v1.0.0 the library defaults to favorites, then last played, then alphabetical
+order. Settings provides alternative orders. The Installed shelf scans Steam's
+installed manifests across all libraries and can be refreshed without restarting.
+The startup screen shows the accent-colored icon and a loading bar.
+
+Under **Settings → Appearance**, enable the flame border glow for accent-colored
+light around the app's edges that brightens near the pointer. Reduced motion
+keeps the glow still. Hyperglass has been removed. The logo follows the selected
+accent color. Disabled mods have a badge, a dashed outline and a grayscale icon.
+
+Exports use **.emberpack**. Windows Setup registers the extension, so opening a
+pack starts Ember Mods (or forwards it to the running instance), selects the
+matching game, and opens import review. Nothing is imported or launched until
+you confirm. Legacy ZIP and r2modman packs are still supported. Imports can create
+a profile or synchronize an existing one to the pack's exact mod list. Review
+added, changed, unchanged and removed packages first. Cached ZIPs are reused;
+selected configs are backed up and replaced, while unselected configs and other
+profiles are preserved. Profile changes take effect at the next modded launch.
+
+Windows Setup offers to launch the app after installation. Passive automatic
+updates launch it after installation completes. **App & updates** includes the
+credit “Made by Reddo (AI-Assisted)”.
 
 The JavaScript UI suite runs with Node.js 24 and jsdom 26.1.0:
 
@@ -65,7 +80,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v0.7.0 includes a signed `update.json` for the published Windows installer and
+v1.0.0 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against

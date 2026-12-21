@@ -147,7 +147,7 @@ pub fn export(config: &Path, g: &V, input: &V) -> Result<V> {
     let (ext, suffix, label) = if kind == "r2z" {
         ("r2z", "r2z", "r2modman profile")
     } else {
-        ("zip", "ember.zip", "EmberMods profile")
+        ("emberpack", "emberpack", "EmberMods profile")
     };
     let Some(path) = rfd::FileDialog::new()
         .set_title("Export profile")
@@ -232,7 +232,7 @@ fn parse(bytes: Vec<u8>, g: &V) -> Result<Transfer> {
     }
     ensure!(
         metadata["format"] == "EmberMods/1",
-        "Choose an EmberMods profile ZIP"
+        "Choose an EmberMods profile pack"
     );
     ensure!(
         metadata["game"] == g["url"] && metadata["title"] == g["name"],
@@ -264,7 +264,7 @@ pub fn preview(g: &V, code: Option<&str>) -> Result<V> {
     } else {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Import profile")
-            .add_filter("Mod profiles", &["zip", "r2z"])
+            .add_filter("Mod profiles", &["emberpack", "zip", "r2z"])
             .pick_file()
         else {
             return Ok(V::Null);
@@ -275,6 +275,9 @@ pub fn preview(g: &V, code: Option<&str>) -> Result<V> {
         );
         fs::read(path)?
     };
+    preview_bytes(bytes, g)
+}
+pub fn preview_bytes(bytes: Vec<u8>, g: &V) -> Result<V> {
     let data = parse(bytes, g)?;
     let preview = json!({"r2":data.legacy,"skipped":data.skipped,"profile":data.name,"mods":data.mods,"files":data.files.keys().collect::<Vec<_>>()});
     *PENDING.lock().unwrap() = Some(data);
@@ -305,6 +308,60 @@ fn package_info(cache: &Path, full: &str, enabled: bool) -> Result<(String, V)> 
         json!({"key":key,"owner":owner,"name":name,"version":version,"full":full,"deps":deps,"off":!enabled,"description":s(&manifest["description"]).chars().take(512).collect::<String>(),"updated":"","downloads":0,"icon":format!("https://ccdn.thunderstore.io/live/repository/icons/{full}.png"),"url":format!("https://thunderstore.io/package/{owner}/{name}/")}),
     ))
 }
+fn target<'a>(state: &'a V, g: &V, input: &V) -> Result<&'a V> {
+    let profiles = state[g["id"].to_string()]["profiles"]
+        .as_object()
+        .context("Open the game first")?;
+    if input["existing"] == true {
+        profiles
+            .get(s(&input["target"]))
+            .context("Target profile no longer exists")
+    } else {
+        Ok(&V::Null)
+    }
+}
+fn import_plan(root: &Path, data: &Transfer, old: &V) -> Result<V> {
+    let mut downloads = vec![];
+    let (mut added, mut changed, mut kept) = (0, 0, 0);
+    let mut keys = HashSet::new();
+    for entry in &data.mods {
+        let full = s(&entry["full"]);
+        let (a, b, _) = package(full)?;
+        let key = format!("{a}-{b}");
+        keys.insert(key.clone());
+        if old[&key].is_null() {
+            added += 1;
+        } else if old[&key]["full"] != full
+            || (old[&key]["off"] == true) == (entry["enabled"] == true)
+        {
+            changed += 1;
+        } else {
+            kept += 1;
+        }
+        if !root.join("Downloads").join(format!("{full}.zip")).is_file() {
+            downloads.push(full);
+        }
+    }
+    let removed = old
+        .as_object()
+        .map(|mods| mods.keys().filter(|key| !keys.contains(*key)).count())
+        .unwrap_or(0);
+    Ok(
+        json!({"downloads":downloads,"added":added,"changed":changed,"kept":kept,"removed":removed,"expectedMods":old}),
+    )
+}
+pub fn plan(root: &Path, g: &V, input: &V) -> Result<V> {
+    let slot = PENDING.lock().unwrap();
+    let data = slot.as_ref().context("Choose the archive again")?;
+    ensure!(
+        data.game == g["name"],
+        "Game changed. Choose the archive again."
+    );
+    let state: V = serde_json::from_slice(&fs::read(root.join("library.json"))?)?;
+    import_plan(root, data, target(&state, g, input)?)
+}
+// All config changes are staged. Keep the old config tree as a backup and roll
+// it back if promoting the staged tree or committing library state fails.
 pub fn import(root: &Path, g: &V, input: &V) -> Result<V> {
     let mut slot = PENDING.lock().unwrap();
     let data = slot.as_ref().context("Choose the archive again")?;
@@ -312,7 +369,8 @@ pub fn import(root: &Path, g: &V, input: &V) -> Result<V> {
         data.game == g["name"],
         "Game changed. Select the archive again."
     );
-    let name = s(&input["newName"]);
+    let existing = input["existing"] == true;
+    let name = s(&input[if existing { "target" } else { "newName" }]);
     ensure!(
         valid(name)
             && name.len() <= 40
@@ -324,31 +382,83 @@ pub fn import(root: &Path, g: &V, input: &V) -> Result<V> {
     );
     let state_path = root.join("library.json");
     let mut state: V = serde_json::from_slice(&fs::read(&state_path)?)?;
+    let old = target(&state, g, input)?.clone();
+    if existing {
+        ensure!(
+            input["expectedMods"] == old,
+            "Target profile changed. Review the import again."
+        );
+    }
     let id = g["id"].to_string();
-    let library = &mut state[&id];
-    let profiles = library["profiles"]
-        .as_object_mut()
+    let profiles = state[&id]["profiles"]
+        .as_object()
         .context("Open the game first")?;
-    ensure!(
-        !profiles.keys().any(|k| k.eq_ignore_ascii_case(name)),
-        "Profile name already in use"
-    );
+    if !existing {
+        ensure!(
+            !profiles.keys().any(|key| key.eq_ignore_ascii_case(name)),
+            "Profile name already in use"
+        );
+    }
     let mut mods = json!({});
     for entry in &data.mods {
         let full = s(&entry["full"]);
-        let (k, v) = package_info(&root.join("Downloads"), full, entry["enabled"] == true)
-            .with_context(|| format!("Could not restore {full}"))?;
-        mods[k] = v;
+        let (a, b, _) = package(full)?;
+        let key = format!("{a}-{b}");
+        let value = if old[&key]["full"] == full {
+            let mut value = old[&key].clone();
+            value["off"] = json!(entry["enabled"] != true);
+            value
+        } else {
+            package_info(&root.join("Downloads"), full, entry["enabled"] == true)
+                .with_context(|| format!("Could not restore {full}"))?
+                .1
+        };
+        mods[key] = value;
     }
-    profiles.insert(name.into(), mods);
-    library["current"] = json!(name);
-    let base = root.join(id);
+    state[&id]["profiles"][name] = mods;
+    state[&id]["current"] = json!(name);
+    let base = root.join(&id);
     fs::create_dir_all(&base)?;
     let dest = base.join(name);
-    fs::create_dir(&dest).context("Choose a new profile name. The folder already exists.")?;
+    if existing {
+        ensure!(dest.is_dir(), "Target profile directory is missing");
+    } else {
+        ensure!(!dest.exists(), "Profile directory already exists");
+    }
+    let relative = Path::new("active").join(loaders::config(s(&g["loader"])));
+    let config = dest.join(&relative);
+    // Reject links along generated profile paths, including backup parents.
+    for relative in [relative.as_path(), Path::new("backups")] {
+        let mut path = dest.clone();
+        ensure!(
+            !path
+                .symlink_metadata()
+                .is_ok_and(|m| m.file_type().is_symlink()),
+            "Linked profile directory"
+        );
+        for component in relative.components() {
+            path.push(component);
+            ensure!(
+                !path
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.file_type().is_symlink()),
+                "Linked profile directory"
+            );
+        }
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_nanos();
+    let stage = base.join(format!("_import-{stamp}"));
+    let staged_config = stage.join("config");
+    fs::create_dir(&stage)?;
+    let backup = dest.join("backups").join(format!("import-{stamp}"));
+    let (mut moved_old, mut promoted) = (false, false);
     let result = (|| -> Result<()> {
-        let config = dest.join("active").join(loaders::config(s(&g["loader"])));
-        fs::create_dir_all(&config)?;
+        fs::create_dir(&staged_config)?;
+        if config.exists() {
+            merge(&config, &staged_config)?;
+        }
         for (file, bytes) in &data.files {
             if !input["files"]
                 .as_array()
@@ -356,17 +466,39 @@ pub fn import(root: &Path, g: &V, input: &V) -> Result<V> {
             {
                 continue;
             }
-            let out = config.join(file);
+            let out = staged_config.join(file);
             fs::create_dir_all(out.parent().unwrap())?;
-            fs::File::create_new(out)?.write_all(bytes)?;
+            fs::write(out, bytes)?;
         }
+        if !existing {
+            fs::create_dir(&dest)?;
+        }
+        fs::create_dir_all(config.parent().unwrap())?;
+        if config.exists() {
+            fs::create_dir_all(backup.parent().unwrap())?;
+            fs::rename(&config, &backup)?;
+            moved_old = true;
+        }
+        fs::rename(&staged_config, &config)?;
+        promoted = true;
         save(&state_path, &serde_json::to_vec_pretty(&state)?)?;
         Ok(())
     })();
-    if let Err(e) = result {
-        let _ = fs::remove_dir_all(&dest);
-        return Err(e);
+    if result.is_err() {
+        if promoted {
+            fs::remove_dir_all(&config)
+                .context("Import failed; could not remove staged configs for rollback")?;
+        }
+        if moved_old {
+            fs::rename(&backup, &config)
+                .context("Import failed; restore the config backup before continuing")?;
+        }
+        if !existing && dest.exists() {
+            let _ = fs::remove_dir_all(&dest);
+        }
     }
+    let _ = fs::remove_dir_all(stage);
+    result?;
     *slot = None;
     Ok(state)
 }
@@ -443,6 +575,68 @@ mod tests {
             fs::read_to_string(profile.join("backups/mod/main.cfg"))?,
             "a = true\r\n"
         );
+        // Importing into an existing profile reuses matching package metadata,
+        // drops absent packages, retains unselected configs and backs up edits.
+        let mut current = data.clone();
+        current["9"]["profiles"]["Imported"]["Extra-Mod"] = json!({"full":"Extra-Mod-1.0.0"});
+        save(&path.join("library.json"), &serde_json::to_vec(&current)?)?;
+        fs::write(config.join("local.cfg"), "keep this")?;
+        let bytes = pack(&cfg, &game, &input)?;
+        *PENDING.lock().unwrap() = Some(parse(bytes.clone(), &game)?);
+        let request = json!({"existing":true,"target":"Imported","files":["mod/main.cfg"]});
+        let planned = plan(&path, &game, &request)?;
+        assert_eq!(planned["downloads"], json!([]));
+        assert_eq!(planned["kept"], 1);
+        assert_eq!(planned["removed"], 1);
+        let mut request = request;
+        request["expectedMods"] = json!({});
+        assert!(import(&path, &game, &request).is_err());
+        request["expectedMods"] = planned["expectedMods"].clone();
+        let updated = import(&path, &game, &request)?;
+        assert!(updated["9"]["profiles"]["Imported"]["Extra-Mod"].is_null());
+        assert!(updated["9"]["profiles"]["Default"].is_object());
+        assert_eq!(fs::read_to_string(config.join("local.cfg"))?, "keep this");
+        assert_eq!(
+            fs::read_to_string(config.join("mod/main.cfg"))?,
+            "a = true\r\n"
+        );
+        let backups: Vec<_> = fs::read_dir(profile.join("backups"))?
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("import-"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(
+            fs::read_to_string(backups[0].path().join("mod/main.cfg"))?,
+            "a = false\r\n"
+        );
+        // A failed state write restores the previous config tree.
+        fs::write(cfg.join("mod/main.cfg"), "should roll back")?;
+        *PENDING.lock().unwrap() = Some(parse(pack(&cfg, &game, &input)?, &game)?);
+        request["expectedMods"] = updated["9"]["profiles"]["Imported"].clone();
+        fs::create_dir(path.join("library.json.ember-tmp"))?;
+        assert!(import(&path, &game, &request).is_err());
+        assert_eq!(
+            fs::read_to_string(config.join("mod/main.cfg"))?,
+            "a = true\r\n"
+        );
+        assert_eq!(
+            serde_json::from_slice::<V>(&fs::read(path.join("library.json"))?)?,
+            updated
+        );
+        fs::remove_dir(path.join("library.json.ember-tmp"))?;
+        // Opening an associated pack selects its game and stages a review only.
+        let archive = path.join("friend.emberpack");
+        fs::write(&archive, bytes)?;
+        fs::create_dir(path.join("OpenRequests"))?;
+        fs::write(
+            path.join("OpenRequests/1.json"),
+            serde_json::to_vec(&archive)?,
+        )?;
+        let opened = opening::next(&path, &json!([game.clone()]))?;
+        assert_eq!(opened["id"], 9);
+        assert_eq!(opened["preview"]["mods"][0]["enabled"], false);
+        assert!(opening::next(&path, &json!([game]))?.is_null());
+        *PENDING.lock().unwrap() = None;
         fs::remove_dir_all(path)?;
         Ok(())
     }
