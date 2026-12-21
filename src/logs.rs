@@ -3,7 +3,7 @@ use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::Command,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -68,6 +68,7 @@ fn configure(profile: &Path) -> Result<()> {
         ("Enabled", "true"),
         ("WriteUnityLog", "true"),
         ("AppendLog", "false"),
+        ("InstantFlushing", "true"),
         ("LogLevels", "All"),
     ] {
         set(&mut text, "Logging.Disk", key, value);
@@ -113,8 +114,10 @@ pub fn archive(profile: &Path) -> Result<()> {
             let output = profile.join(OUTPUT);
             if output.try_exists()? {
                 fs::rename(output, path.with_extension("log"))?;
+                fs::remove_file(path)?;
+            } else {
+                fs::rename(&path, path.with_extension("log"))?;
             }
-            fs::remove_file(path)?;
         }
     }
     Ok(())
@@ -129,6 +132,7 @@ fn clean(profile: &Path) -> Result<()> {
                     continue;
                 }
             }
+            let _ = fs::remove_file(path.with_extension("start"));
             let _ = fs::remove_file(path);
         }
     }
@@ -153,18 +157,47 @@ pub fn cleanup(root: PathBuf) {
         }
     });
 }
-pub fn spawn(profile: &Path, cmd: &mut Command, bep: bool) -> Result<()> {
+pub struct Session(PathBuf);
+impl Session {
+    pub fn begin(profile: &Path) -> Result<Self> {
+        let dir = profile.join("logs");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{}.log", now()));
+        fs::File::create_new(&path)?;
+        let session = Self(path);
+        session.info("Preparing the modded profile.");
+        Ok(session)
+    }
+    fn write(&self, level: &str, msg: &str) {
+        if let Ok(mut file) = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(self.0.with_extension("start"))
+        {
+            let _ = writeln!(file, "[{level} : EmberMods] {msg}");
+        }
+    }
+    pub fn info(&self, msg: &str) {
+        self.write("Info", msg)
+    }
+    pub fn error(&self, msg: &str) {
+        self.write("Error", msg)
+    }
+    pub fn start(&self, profile: &Path, cmd: &mut Command) -> Result<()> {
+        configure(profile)?;
+        fs::rename(&self.0, self.0.with_extension("live"))?;
+        cmd.spawn()?;
+        self.info("Launch request sent. Waiting for BepInEx disk output.");
+        Ok(())
+    }
+}
+pub fn spawn(profile: &Path, cmd: &mut Command) -> Result<()> {
     let dir = profile.join("logs");
     fs::create_dir_all(&dir)?;
     clean(profile)?;
-    let path = dir.join(format!("{}.{}", now(), if bep { "live" } else { "log" }));
-    if bep {
-        configure(profile)?;
-    }
+    let path = dir.join(format!("{}.log", now()));
     let file = fs::File::create_new(&path)?;
-    if !bep {
-        cmd.stdout(file.try_clone()?).stderr(file);
-    }
+    cmd.stdout(file.try_clone()?).stderr(file);
     if let Err(e) = cmd.spawn() {
         let _ = fs::remove_file(path);
         return Err(e.into());
@@ -172,8 +205,10 @@ pub fn spawn(profile: &Path, cmd: &mut Command, bep: bool) -> Result<()> {
     Ok(())
 }
 pub fn read(profile: &Path, input: &Value) -> Result<Value> {
-    clean(profile)?;
-    let entries = files(profile)?;
+    let entries: Vec<_> = files(profile)?
+        .into_iter()
+        .filter(|(id, _)| *id >= now().saturating_sub(WEEK))
+        .collect();
     let sessions: Vec<_> = entries.iter().map(|(id, _)| id.to_string()).collect();
     let mut result = json!({"sessions":sessions,"text":"","start":0,"size":0});
     let Some((id, path)) = entries
@@ -184,6 +219,14 @@ pub fn read(profile: &Path, input: &Value) -> Result<Value> {
         return Ok(result);
     };
     result["id"] = json!(id.to_string());
+    let header = path.with_extension("start");
+    let mut startup = String::new();
+    if header.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        fs::File::open(header)?
+            .take(16384)
+            .read_to_string(&mut startup)?;
+    }
+    result["startup"] = json!(startup);
     let src = if live(path) {
         profile.join(OUTPUT)
     } else {
@@ -201,6 +244,7 @@ pub fn read(profile: &Path, input: &Value) -> Result<Value> {
     let end = input["end"].as_u64().unwrap_or(size).min(size);
     // Avoid re-reading and serializing an unchanged page during live polling.
     if input["knownId"] == result["id"]
+        && input["knownStartup"] == result["startup"]
         && input["knownSize"] == size
         && input["knownEnd"] == end
         && input["knownSessions"] == result["sessions"]
@@ -243,12 +287,21 @@ mod tests {
         let text = fs::read_to_string(cfg)?;
         assert!(text.contains("[Logging.Console]\nEnabled = false\n[Other]\nEnabled=true"));
         assert_eq!(text.matches("[Logging.Disk]").count(), 1);
+        assert!(text.contains("InstantFlushing = true"));
+        let session = Session::begin(&p)?;
+        let before = read(&p, &json!({}))?;
+        assert!(s(&before["startup"]).contains("Preparing"));
+        session.error("Simulated launch failure");
+        assert!(s(&read(&p, &json!({}))?["startup"]).contains("Simulated launch failure"));
+        fs::remove_file(session.0.with_extension("start"))?;
+        fs::remove_file(session.0)?;
         fs::write(dir.join("1.log"), "expired")?;
         let id = now();
         fs::write(dir.join(format!("{id}.live")), "")?;
         fs::write(p.join(OUTPUT), "[Warning: Demo] example\n")?;
         let data = read(&p, &json!({}))?;
         assert_eq!(data["sessions"], json!([id.to_string()]));
+        clean(&p)?;
         assert!(!dir.join("1.log").exists());
         archive(&p)?;
         assert_eq!(read(&p, &json!({}))?, data);

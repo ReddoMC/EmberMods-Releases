@@ -1,9 +1,10 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
-mod logs;
 mod catalog;
 mod loaders;
+mod logs;
 mod profiles;
 mod r2;
+mod steam;
 mod update;
 include!(concat!(env!("OUT_DIR"), "/covers.rs"));
 mod running;
@@ -270,18 +271,7 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
     Ok(active)
 }
 fn steam_folder(g: &V) -> Option<PathBuf> {
-    let root = PathBuf::from(env::var("ProgramFiles(x86)").ok()?).join("Steam");
-    let mut roots = vec![root.clone()];
-    let vdf = fs::read_to_string(root.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
-    for line in vdf.lines() {
-        let mut fields = line.split('"');
-        if fields.nth(1) == Some("path") {
-            if let Some(path) = fields.nth(1) {
-                roots.push(PathBuf::from(path.replace("\\\\", "\\")))
-            }
-        }
-    }
-    roots
+    steam::libraries(&steam::root()?)
         .into_iter()
         .map(|r| r.join("steamapps/common").join(s(&g["folder"])))
         .find(|dir| {
@@ -587,6 +577,15 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         }
         return Ok(json!(true));
     }
+    // Launch preparation holds LOCK. Read only the active profile's logs while it runs.
+    if op == "logs" {
+        let name = s(&input["profile"]);
+        ensure!(
+            valid(name) && !name.starts_with('_'),
+            "Invalid profile name"
+        );
+        return logs::read(&root.join(id.to_string()).join(name), &input);
+    }
     let _guard = LOCK.lock().unwrap();
     let state = root.join("library.json");
     if op == "load" {
@@ -628,7 +627,6 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let config = profile.join("active").join(loaders::config(kind));
     fs::create_dir_all(&config)?;
     match op {
-        "logs" => return logs::read(&profile, &input),
         "configs" => return Ok(json!(profiles::list(&config)?)),
         "readCfg" | "writeCfg" => return profiles::edit(&profile, &config, &input),
         "export" => return profiles::export(&config, g, &input),
@@ -703,11 +701,11 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     return Ok(json!(format!("{kind} files verified")));
                 }
                 if modded {
-                    logs::spawn(&profile, &mut cmd, false)
+                    logs::spawn(&profile, &mut cmd)
                 } else {
                     cmd.spawn().map(|_| ()).map_err(Into::into)
                 }
-                    .with_context(|| format!("Could not start {}", program.display()))?;
+                .with_context(|| format!("Could not start {}", program.display()))?;
                 return Ok(json!(true));
             }
             let mut cmd = Command::new(exe);
@@ -732,9 +730,21 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
             {
                 cmd.args([door.enable(), "false"]);
             }
-            if op == "launch" || op == "check" {
+            if op == "plain" {
+                cmd.spawn()?;
+                return Ok(json!(true));
+            }
+            let session = if op == "launch" {
+                Some(logs::Session::begin(&profile)?)
+            } else {
+                None
+            };
+            let result = (|| -> Result<V> {
                 ensure!(g["loader"] == "bepinex", "Unsupported loader");
                 let active = prepare(&profile, &cache, &input["mods"])?;
+                if let Some(log) = &session {
+                    log.info("Profile prepared. Checking BepInEx and Doorstop.");
+                }
                 let il2cpp = active.join(IL).is_file();
                 let door = Doorstop::read(&active)?;
                 ensure!(
@@ -757,13 +767,26 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 if status != "Compatible external loader" {
                     bootstrap(&active, dir, false)?;
                 }
+                let log = session.as_ref().context("Missing launch session")?;
+                if let Some(steam) =
+                    steam::root().and_then(|root| steam::command(&root, s(&g["steam"]), dir))
+                {
+                    cmd = steam;
+                    log.info(&format!(
+                        "Requesting launch through Steam (App ID {}).",
+                        s(&g["steam"])
+                    ));
+                } else {
+                    log.info("No matching Steam installation. Starting the game executable.");
+                }
                 cmd.args(launch_args(&active, il2cpp, door));
+                log.start(&profile, &mut cmd)?;
+                Ok(json!(true))
+            })();
+            if let (Some(log), Err(e)) = (&session, &result) {
+                log.error(&format!("{e:#}"));
             }
-            if op == "launch" {
-                logs::spawn(&profile, &mut cmd, true)?;
-            } else {
-                cmd.spawn()?;
-            }
+            return result;
         }
         _ => bail!("Unknown command"),
     }
@@ -833,7 +856,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 0.6.2 {origin}");
+        println!("EmberMods 0.6.3 {origin}");
         return serve(server, origin, root);
     }
     let test = env::args().any(|a| a == "--desktop-test");

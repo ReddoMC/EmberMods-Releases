@@ -263,7 +263,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['art','density','motion','scale','icons'].map(selectRow).join('')+'</div></div><div id="behavior" hidden>'+['order','landing','sorting','pageSize','detect','confirm'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.6.2</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><img src="/mark.svg" alt=""><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['art','density','motion','scale','icons'].map(selectRow).join('')+'</div></div><div id="behavior" hidden>'+['order','landing','sorting','pageSize','detect','confirm'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="systemSettings" hidden><h3>Ember Mods v0.6.3</h3>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
   for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}
@@ -485,12 +485,12 @@ function showLogs(){
   if(!body.isConnected)return
   const n=++seq
   try{
-   const known=signature?{knownId:data.id,knownSize:data.size,knownEnd:data.end,knownSessions:data.sessions}:{}
+   const known=signature?{knownStartup:data.startup,knownId:data.id,knownSize:data.size,knownEnd:data.end,knownSessions:data.sessions}:{}
    const next=await api('logs',{session:selected,end:pages.at(-1),...known})
    if(next.unchanged)return
    if(n!==seq||!body.isConnected)return
    if(selected&&selected!==next.id){selected='';pages=[];return refresh()}
-   const key=next.sessions.join(',')+'|'+next.id+'|'+next.size+'|'+next.start+'|'+pages.length
+   const key=(next.startup||'')+next.sessions.join(',')+'|'+next.id+'|'+next.size+'|'+next.start+'|'+pages.length
    if(key!==signature){
     const follow=data?.id!==next.id||box.scrollHeight-box.scrollTop-box.clientHeight<50
     signature=key;data=next
@@ -499,11 +499,11 @@ function showLogs(){
     $('older').disabled=!data.start
     $('newer').disabled=!pages.length
     $('follow').disabled=!selected&&!pages.length
-    entries=logEntries(data.text)
+    entries=logEntries((data.start?'':data.startup||'')+data.text)
     draw(follow&&!pages.length)
    }
   }catch(e){if(body.isConnected&&n===seq){$('logSummary').textContent=e.message;signature=''}}
-  finally{if(body.isConnected&&n===seq)timer=setTimeout(refresh,2000)}
+  finally{if(body.isConnected&&n===seq)timer=setTimeout(refresh,busy||data?.startup&&!data.size&&Date.now()-Number(data.id)<120000?350:1000)}
  }
  session.onchange=()=>{selected=session.value;pages=[];signature='';refresh()}
  $('older').onclick=()=>{selected=data.id;pages.push(data.start);refresh()}
