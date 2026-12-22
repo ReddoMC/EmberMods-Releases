@@ -285,15 +285,19 @@ article.reddoGlow .modTitle+small{color:#ffac82;font-weight:600}
 #startup progress::-webkit-progress-bar{background:#ffffff18}#startup progress::-webkit-progress-value{background:var(--accent);transition:width .2s}
 /* Keep scrolling inside the app so the fixed glow also covers scrollbar edges. */
 html,body{height:100%;overflow:hidden}
-body{isolation:isolate;--chrome-height:66px;--glow-depth:42px;--edge-fade:#000 0px,#000 1px,#000c 20%,#0005 55%,transparent 100%;--frame-mask:linear-gradient(to right,var(--edge-fade)) left / var(--glow-depth) 100% no-repeat,linear-gradient(to left,var(--edge-fade)) right / var(--glow-depth) 100% no-repeat,linear-gradient(to bottom,var(--edge-fade)) top / 100% var(--glow-depth) no-repeat,linear-gradient(to top,var(--edge-fade)) bottom / 100% var(--glow-depth) no-repeat}
-body[data-glow=vivid]{--glow-depth:76px}
-#appViewport{position:fixed;inset:0;z-index:1;overflow:auto;overscroll-behavior:none;outline:none}
+body{isolation:isolate;--chrome-height:66px;--glow-depth:22px;--glow-opacity:.55;--edge-fade:#000 0px,#000 1px,#0009 20%,#0003 55%,transparent 100%;--frame-mask:linear-gradient(to right,var(--edge-fade)) left / var(--glow-depth) 100% no-repeat,linear-gradient(to left,var(--edge-fade)) right / var(--glow-depth) 100% no-repeat,linear-gradient(to bottom,var(--edge-fade)) top / 100% var(--glow-depth) no-repeat,linear-gradient(to top,var(--edge-fade)) bottom / 100% var(--glow-depth) no-repeat}
+body[data-glow=vivid]{--glow-depth:38px;--glow-opacity:.78}
+#appViewport{position:fixed;inset:0;z-index:1;overflow:auto;overscroll-behavior:none;outline:none;scrollbar-color:#45454d transparent}
+#appViewport::-webkit-scrollbar{width:12px;height:12px}
+#appViewport::-webkit-scrollbar-track,#appViewport::-webkit-scrollbar-corner{background:transparent}
+#appViewport::-webkit-scrollbar-thumb{background:#45454d;border:3px solid transparent;border-radius:8px;background-clip:padding-box}
+#appViewport::-webkit-scrollbar-thumb:hover{background-color:#656570}
 #borderGlow{position:fixed;inset:0;z-index:0;pointer-events:none;border:1px solid var(--frame-red,#ff214a);border-radius:0;opacity:0;transition:opacity .2s}
 #chrome{height:var(--chrome-height)}
 body[data-glow=subtle] #borderGlow,body[data-glow=vivid] #borderGlow{opacity:1}
 @supports (mask-composite:exclude){
  #borderGlow{border:0}
- #borderGlow::before,#borderGlow::after,#chrome::before,#chrome::after{content:"";position:absolute;inset:0;border-radius:0;padding:0;pointer-events:none;mask:var(--frame-mask);mask-composite:add}
+ #borderGlow::before,#borderGlow::after,#chrome::before,#chrome::after{content:"";position:absolute;inset:0;border-radius:0;padding:0;pointer-events:none;opacity:var(--glow-opacity);mask:var(--frame-mask);mask-composite:add}
  #borderGlow::before,#chrome::before{background:var(--frame-spectrum,var(--ember-spectrum)) 0 50% / 200% 100%}
  #borderGlow::after,#chrome::after{background:radial-gradient(circle 180px at var(--pointer-x,-500px) var(--pointer-y,-500px),var(--frame-core,#fff5ce),var(--frame-orange,#ff5827) 25%,color-mix(in srgb,var(--frame-red,#ff214a) 50%,transparent) 55%,transparent 100%)}
 }

@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.0.3 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.3/EmberMods-Setup-1.0.3-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.0.4 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.4/EmberMods-Setup-1.0.4-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -47,7 +47,9 @@ ember spectrum and moving shimmer as Reddo mod cards, with a brighter edge near 
 scrollbar side. Customize its four colors under Appearance, with live preview
 and a reset to the original ember spectrum. Theme presets set matching flame
 palettes too. Flames sit above the background and below text and controls,
-including in the header. Subtle and Vivid use stronger inward fades. Reduced motion keeps the glow still.
+including in the header. Subtle and Vivid use softer inward fades. The scrollbar track is transparent
+so flames remain visible beneath it. Flame color controls are hidden while the
+effect is off. Reduced motion keeps the glow still.
 The app uses its standard bundled Windows icon; experimental runtime icon
 customization has been removed. The in-app logo still follows the accent.
  Hyperglass has been removed. The logo follows the selected
@@ -86,7 +88,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v1.0.3 includes a signed `update.json` for the published Windows installer and
+v1.0.4 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against

@@ -3,6 +3,11 @@ on:
   push:
     branches: [main, 'release/**']
   workflow_dispatch:
+    inputs:
+      run_checks:
+        description: Run UI, native and installer smoke tests
+        type: boolean
+        default: true
 concurrency:
   group: windows-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -61,6 +66,7 @@ jobs:
           node tools/restore-soundtrack.cjs $exe.FullName src/assets/secret.mp3 8e7a1cef38b7a185f4d2c9e751e1cf61b1e104be2a7eb706b1c047f4f4ffb211
           if ($LASTEXITCODE) { throw 'Soundtrack restoration failed' }
       - name: UI behavior tests
+        if: github.event_name != 'workflow_dispatch' || inputs.run_checks
         shell: pwsh
         run: |
           npm install --prefix .dependencies --save-exact --no-audit --no-fund jsdom@26.1.0
@@ -71,6 +77,7 @@ jobs:
         shell: pwsh
         run: ./package.ps1
       - name: Native Rust tests
+        if: github.event_name != 'workflow_dispatch' || inputs.run_checks
         shell: pwsh
         run: |
           cargo test --release --locked --bin embermods-preview -j 4 | Tee-Object -FilePath .dependencies/rust-tests.log
@@ -78,6 +85,7 @@ jobs:
           $results=(Get-Content .dependencies/rust-tests.log | Select-String 'test result:') -join '; '
           Write-Output "::notice::Native Rust tests: $results"
       - name: Packaged assets and desktop startup
+        if: github.event_name != 'workflow_dispatch' || inputs.run_checks
         shell: pwsh
         run: |
           node tests/assets.cjs
@@ -101,6 +109,7 @@ jobs:
         shell: pwsh
         run: ./installer.ps1
       - name: Verify installed launch and file association
+        if: github.event_name != 'workflow_dispatch' || inputs.run_checks
         shell: pwsh
         run: |
           $version=(Get-Content Cargo.toml | Select-String '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
