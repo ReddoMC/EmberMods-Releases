@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Executable)
+param([Parameter(Mandatory=$true)][string]$Executable,[string]$Version='1.1.0')
 $ErrorActionPreference='Stop'
 $testRoot=Join-Path (Get-Location) '.dependencies/developer-api-data'
 New-Item -ItemType Directory -Force $testRoot | Out-Null
@@ -24,7 +24,7 @@ try {
  Api @{op='developerMode';enabled=$true} | Out-Null
  $releases=Api @{op='developerVersions';token=$env:GH_TOKEN}
  if (!($releases | Where-Object tag -EQ 'v1.0.4')) { throw 'Public stable release missing from native catalog' }
- $current=$releases | Where-Object tag -EQ 'v1.1.0'
+ $current=$releases | Where-Object tag -EQ "v$Version"
  if (!$current.draft -or !$current.installable) { throw 'Authenticated native catalog did not expose the installable draft' }
  $v060=$releases | Where-Object tag -EQ 'v0.6.0'
  if ($v060.legacy) { throw '0.6.0 was incorrectly marked legacy' }

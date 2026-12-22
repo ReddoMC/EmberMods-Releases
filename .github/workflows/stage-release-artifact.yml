@@ -61,7 +61,8 @@ jobs:
           $folder="builds/$tag"
           gh run download $env:BUILD_RUN --name EmberMods-windows-x64 --dir $folder
           if ($LASTEXITCODE) { throw 'Validated artifact download failed' }
-          $msi=Get-Item "$folder/EmberMods-Setup-$env:VERSION-x64.msi"
+          $msi=Get-ChildItem $folder -Recurse -Filter "EmberMods-Setup-$env:VERSION-x64.msi" | Select-Object -First 1
+          if (!$msi) { throw 'Validated MSI is missing from the artifact' }
           $hash=(Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           # A cancelled earlier candidate can leave partial draft assets. The
           # immutable artifact from the fully validated run is authoritative.
@@ -83,4 +84,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
-        run: ./tests/developer-api.ps1 -Executable (Get-Item "builds/v$env:VERSION/EmberMods.exe").FullName
+        run: ./tests/developer-api.ps1 -Executable (Get-ChildItem "builds/v$env:VERSION" -Recurse -Filter EmberMods.exe | Select-Object -First 1).FullName -Version $env:VERSION

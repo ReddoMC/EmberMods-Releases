@@ -13,7 +13,7 @@ Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
 
-Changes in 1.1.0
+Changes in 1.0.4
 - Softer Subtle and Vivid flames with narrower, lower-opacity inward fades.
 - The main scrollbar track is transparent so the flame remains visible beneath
   it; the thumb stays visible and usable above the glow.
