@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.0.1 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.1/EmberMods-Setup-1.0.1-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.0.2 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.2/EmberMods-Setup-1.0.2-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -43,8 +43,11 @@ installed manifests across all libraries and can be refreshed without restarting
 The startup screen shows the accent-colored icon and a loading bar.
 
 Under **Settings → Appearance**, enable the flame border glow for the same red/orange/gold
-ember spectrum and moving shimmer as Reddo mod cards, with a brighter edge near the pointer. Reduced motion
-keeps the glow still. Hyperglass has been removed. The logo follows the selected
+ember spectrum and moving shimmer as Reddo mod cards, with a brighter edge near the pointer. The glow covers the full interface edges and fades inward, including over the
+scrollbar side. Customize its four colors under Appearance, with live preview
+and a reset to the original ember spectrum. Reduced motion keeps the glow still.
+The running app icon is generated on the fly and can follow the accent or use an
+independent color. Windows may cache installed or pinned shortcut icons separately. Hyperglass has been removed. The logo follows the selected
 accent color. Disabled mods have a badge, a dashed outline and a grayscale icon.
 
 Exports use **.emberpack**. Windows Setup registers the extension, so opening a
@@ -80,7 +83,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v1.0.1 includes a signed `update.json` for the published Windows installer and
+v1.0.2 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
