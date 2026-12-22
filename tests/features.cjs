@@ -32,6 +32,9 @@ w.fetch=async(_,args)=>{
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
+ if(m.op==='switchDeveloperVersion')return {ok:true,json:async()=>({legacy:true})}
+ if(m.op==='developerMode')return {ok:true,json:async()=>true}
+ if(m.op==='developerVersions')return {ok:true,json:async()=>[{tag:'v1.2.0',draft:true,beta:false,legacy:false,installable:true},{tag:'v1.1.1',draft:false,beta:true,legacy:false,installable:true},{tag:'v0.5.0',draft:false,beta:false,legacy:true,installable:true}]}
  const result={installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.emberpack',previewImport:importFixture,browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
@@ -168,6 +171,24 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(saved[0].folder,'D:\\Example')
  await click('#settings')
  await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));assert($('#systemSettings').textContent.includes('Made by Reddo (AI-Assisted)'));await click('[data-pref="appearance"]')
+ assert($('#developerPanel').hidden)
+ await click('#developerUnlock');await click('#developerUnlock');assert($('#developerPanel').hidden)
+ await click('#developerUnlock');assert.equal($('#developerPanel').hidden,false)
+ assert($('#developerVersion').textContent.includes('[DEV]'));assert($('#developerVersion').textContent.includes('[BETA]'));assert($('#developerVersion').textContent.includes('[LEGACY]'))
+ $('#developerVersion').value='v0.5.0';$('#developerVersion').dispatchEvent(new w.Event('change'))
+ assert($('#developerStatus').textContent.includes('opens separately'))
+ assert.equal($('#switchDeveloperVersion').disabled,false)
+ assert.equal($('#switchDeveloperVersion').textContent,'Open legacy build')
+ const closedBefore=windowMessages.filter(m=>m==='close').length
+ await click('#switchDeveloperVersion');assert($('#modalText').textContent.includes('stays open and unchanged'))
+ $('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal(windowMessages.filter(m=>m==='close').length,closedBefore)
+ assert($('#developerStatus').textContent.includes('opened separately'))
+ $('#developerToken').value='github_pat_example';$('#developerToken').dispatchEvent(new w.Event('input'))
+ assert.equal($('#switchDeveloperVersion').disabled,true)
+ await click('#disableDeveloper');assert($('#developerPanel').hidden);assert.equal($('#developerToken').value,'')
+ await click('#optionsCancel');await click('#settings')
+ assert($('#developerPanel').hidden)
  const flames={red:['#ff214a','#ff5827','#ffba51','#fff5ce'],violet:['#7950ff','#b36bff','#eb9bff','#fff0ff'],blue:['#247bff','#2bbfff','#70e9ff','#e8fbff'],green:['#1ea477','#38dc9b','#b7f36b','#f0ffda'],orange:['#e64a1f','#ff8b38','#ffd276','#fff3d4']}
  for(const [id,colors] of Object.entries(flames)){
   await click('[data-palette="'+id+'"]')
@@ -185,6 +206,9 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  $('#pref-borderGlow').value='vivid'
  $('#pref-borderGlow').dispatchEvent(new w.Event('change'))
  assert.equal(w.document.body.dataset.glow,'vivid')
+ assert.equal($('#flameSettings').hidden,false)
+ $('#pref-flameLayer').value='above';$('#pref-flameLayer').dispatchEvent(new w.Event('change'))
+ assert.equal(w.document.body.dataset.flameLayer,'above')
  $('#color-glowRed').value='#24c08a';$('#color-glowRed').dispatchEvent(new w.Event('input'))
  assert.equal(w.document.documentElement.style.getPropertyValue('--frame-red'),'#24c08a')
  assert.equal($('#hex-glowRed').value,'#24C08A')
@@ -193,6 +217,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal($('#pref-appIconMode'),null);assert.equal($('#color-appIconColor'),null)
  await click('#optionsCancel')
  assert.equal(w.document.body.dataset.glow,'off')
+ assert.equal(w.document.body.dataset.flameLayer,'under')
  assert.equal(w.document.documentElement.style.getPropertyValue('--frame-red'),'#247bff')
  await click('#settings')
  $('#pref-borderGlow').value='subtle'

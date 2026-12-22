@@ -130,6 +130,13 @@ jobs:
           if (!$command.Contains($expected) -or !$command.Contains('"%1"')) { throw 'Invalid emberpack open command' }
           Stop-Process -Id $app.Id
           Write-Output '::notice::Installed app auto-launch and .emberpack registration passed'
+      - name: Verify downgrade and return through the version-switch helper
+        if: github.event_name != 'workflow_dispatch' || inputs.run_checks
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ./tests/version-switch.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: EmberMods-windows-x64

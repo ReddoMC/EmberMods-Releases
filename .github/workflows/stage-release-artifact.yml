@@ -1,0 +1,61 @@
+name: Recover a validated draft installer
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Three-part version whose validated build needs uploading
+        required: true
+        type: string
+      build_run:
+        description: Windows validation run containing the build artifact
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recover the original validated MSI without rebuilding
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_RUN: ${{ inputs.build_run }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:BUILD_RUN -notmatch '^\d+$') { throw 'Invalid build reference' }
+          $run=gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($run.head_branch -ne "release/v$env:VERSION") { throw 'Wrong build branch' }
+          $jobs=gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN/jobs" | ConvertFrom-Json
+          foreach ($step in @('UI behavior tests','Build and package','Native Rust tests','Packaged assets and desktop startup','Build installer','Verify installed launch and file association','Verify downgrade and return through the version-switch helper')) {
+            if (!(($jobs.jobs.steps | Where-Object name -EQ $step) | Where-Object conclusion -EQ 'success')) { throw "Required validation did not pass: $step" }
+          }
+          $tag="v$env:VERSION"
+          $draft=gh release view $tag --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -or $draft -ne 'true') { throw 'Only draft releases can be recovered' }
+          $folder="builds/$tag"
+          gh run download $env:BUILD_RUN --name EmberMods-windows-x64 --dir $folder
+          if ($LASTEXITCODE) { throw 'Validated artifact download failed' }
+          $msi=Get-Item "$folder/EmberMods-Setup-$env:VERSION-x64.msi"
+          gh release download $tag --pattern SHA256SUMS.txt --dir .dependencies/expected
+          if ($LASTEXITCODE) { throw 'Expected MSI checksum download failed' }
+          $hash=(Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected=(Get-Content .dependencies/expected/SHA256SUMS.txt).Split(' ')[0]
+          if ($hash -ne $expected) { throw 'Artifact differs from original build checksum' }
+          gh release upload $tag $msi.FullName
+          if ($LASTEXITCODE) { throw 'Draft installer upload failed' }
+          Write-Output "::notice::Recovered $tag MSI SHA256: $hash"
+      - name: Test the native developer API against real public and draft releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: ./tests/developer-api.ps1 -Executable (Get-Item "builds/v$env:VERSION/EmberMods.exe").FullName

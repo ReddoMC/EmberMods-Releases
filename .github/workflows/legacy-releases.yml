@@ -1,0 +1,33 @@
+name: Publish original legacy builds
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Commit containing original legacy binaries (verified against legacy-builds.json)
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: publish-legacy-builds
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          path: .dependencies/legacy-input
+          persist-credentials: false
+      - name: Package originals and publish archival releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LEGACY_SOURCE_SHA: ${{ inputs.source_ref }}
+        run: ./tools/package-legacy.ps1 -Source .dependencies/legacy-input

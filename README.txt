@@ -1,11 +1,19 @@
-Ember Mods 1.0.4 | Windows x64 desktop preview
+WHAT'S NEW IN 1.1.0
+- Choose flames above or under UI elements in Appearance.
+- Drag the title bar from a maximized window to restore and move it.
+- Click Reddo three times in App & updates to unlock developer mode.
+- Switch versions, including public betas and private drafts with your GitHub token.
+- Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
+- Version switching preserves profiles and backs up library/playtime settings.
+
+Ember Mods 1.1.0 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
 
-Changes in 1.0.4
+Changes in 1.1.0
 - Softer Subtle and Vivid flames with narrower, lower-opacity inward fades.
 - The main scrollbar track is transparent so the flame remains visible beneath
   it; the thumb stays visible and usable above the glow.

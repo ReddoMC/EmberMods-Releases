@@ -277,7 +277,7 @@ const presetFlames={
 }
 const flameFields={glowRed:'Ember',glowOrange:'Flame',glowGold:'Gold',glowCore:'Highlight'}
 function appPreferences(){
- const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
+ const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',flameLayer:'under',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
  const p={...base,...(presetFlames[state.preferences?.accent]||flameDefaults),...state.preferences},colors=palettes[p.accent]||palettes.red
  for(const key of Object.keys(flameDefaults))if(!/^#[0-9a-f]{6}$/i.test(p[key]))p[key]=flameDefaults[key]
  return {primary:colors[1],canvas:colors[2],surface:colors[3],...p}
@@ -289,6 +289,7 @@ function frameSpectrum(p){
  return 'linear-gradient(110deg,'+[[red,0],[orange,14],[gold,21],[core,24],[warm,27],[tail,38],[deep,48],[red,50],[orange,64],[gold,71],[core,74],[warm,77],[tail,88],[deep,98],[red,100]].map(([color,stop])=>color+' '+stop+'%').join(',')+')'
 }
 const options={
+ flameLayer:['Flame position',{under:'Under UI elements',above:'Above UI elements'}],
  borderGlow:['Flame border glow',{off:'Off',subtle:'Subtle',vivid:'Vivid'}],
  tracking:['Modded playtime tracking',{on:'Enabled',off:'Disabled'}],
  cardActivity:['Playtime & last played',{show:'Show',hide:'Hide'}],
@@ -324,6 +325,7 @@ function styleApp(p=prefs()){
  root.style.setProperty('--frame-spectrum',frameSpectrum(p))
  root.style.setProperty('--frame-red',p.glowRed);root.style.setProperty('--frame-orange',p.glowOrange);root.style.setProperty('--frame-core',p.glowCore)
  document.body.dataset.glow=p.borderGlow
+ document.body.dataset.flameLayer=p.flameLayer
  document.body.classList.toggle('hideActivity',p.cardActivity==='hide')
 }
 const colorFields={primary:'Accent',canvas:'Background',surface:'Panels'}
@@ -352,8 +354,9 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward behind the interface. Reduced motion keeps the shimmer still.</p><section id="flameSettings"><div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.0.4</h3><p>Made by Reddo (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.1.0</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
+ setupDeveloperPanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
   for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}
  }
@@ -498,6 +501,7 @@ document.addEventListener('keydown',e=>{
  audio.onended=()=>{if(song===audio)stopSong()}
  audio.play().catch(()=>{if(song===audio){stopSong();note('Audio playback unavailable.')}})
 })
+let developerToken='',developerReleases=[],developerLoading=false,developerGeneration=0
 let updateInfo=null,checking=false,lastCheck='Updates are checked automatically at startup and every six hours.',applying=false
 function refreshUpdates(){
  const btn=$('available')
@@ -606,3 +610,58 @@ function showLogs(){
 }
 
 document.addEventListener('error',event=>{const img=event.target;if(img.matches?.('.importMod img')&&!img.dataset.fallback){img.dataset.fallback='true';img.src='/mark.svg'}},true)
+
+function setupDeveloperPanel(){
+ let clicks=0,lastClick=0
+ const enabled=()=>state.preferences?.developerMode===true
+ const display=()=>{$('developerPanel').hidden=!enabled()}
+ $('developerUnlock').onclick=()=>run(async()=>{
+  const now=Date.now();clicks=now-lastClick<1800?clicks+1:1;lastClick=now
+  if(clicks<3||enabled())return
+  await api('developerMode',{enabled:true})
+  state.preferences={...state.preferences,developerMode:true};draft.developerMode=true
+  display();note('Developer mode enabled');await loadDeveloperVersions()
+ })
+ $('disableDeveloper').onclick=()=>run(async()=>{
+  await api('developerMode',{enabled:false})
+  state.preferences.developerMode=false;draft.developerMode=false
+  developerGeneration++;developerToken='';developerReleases=[];$('developerToken').value=''
+  display();note('Developer mode disabled')
+ })
+ $('developerToken').value=developerToken
+ $('developerToken').oninput=e=>{developerToken=e.target.value.trim();developerReleases=[];$('switchDeveloperVersion').disabled=true;$('developerStatus').textContent='Refresh versions to use these credentials.'}
+ $('loadDeveloperVersions').onclick=loadDeveloperVersions
+ $('developerVersion').onchange=developerSelection
+ $('switchDeveloperVersion').onclick=()=>run(switchDeveloperVersion)
+ display()
+ if(enabled())loadDeveloperVersions()
+}
+function developerSelection(){
+ const release=developerReleases.find(x=>x.tag===$('developerVersion').value)
+ $('switchDeveloperVersion').textContent=release?.legacy?'Open legacy build':'Switch version'
+ $('switchDeveloperVersion').disabled=developerLoading||applying||!release?.installable||release.current
+ if(!developerLoading)$('developerStatus').textContent=release?(release.current?'This version is currently running.':!release.installable?'This release has no supported download with a GitHub checksum.':release.legacy?'Legacy build: opens separately with its own local data. This app stays installed and running.':release.draft?'Draft build · only available with your repository access.':release.beta?'Beta build · not announced by the normal updater.':'Ready to switch.'):''
+}
+async function loadDeveloperVersions(){
+ if(developerLoading||applying)return
+ developerLoading=true;const generation=++developerGeneration,token=developerToken
+ $('loadDeveloperVersions').disabled=true;$('switchDeveloperVersion').disabled=true;$('developerStatus').textContent='Loading GitHub releases…'
+ try{
+  const releases=await api('developerVersions',{token})
+  if(generation!==developerGeneration||token!==developerToken||!state.preferences?.developerMode)return
+  developerReleases=releases
+  $('developerVersion').innerHTML=releases.length?releases.map(x=>'<option value="'+esc(x.tag)+'">'+esc(x.tag+(x.beta?' [BETA]':'')+(x.draft?' [DEV]':'')+(x.legacy?' [LEGACY]':'')+(x.current?' · current':'')+(!x.installable?' · download unavailable':''))+'</option>').join(''):'<option value="">No versions available</option>'
+ }catch(e){if(generation===developerGeneration)$('developerStatus').textContent=e.message;return}
+ finally{developerLoading=false;if($('loadDeveloperVersions'))$('loadDeveloperVersions').disabled=false}
+ developerSelection()
+}
+async function switchDeveloperVersion(){
+ const release=developerReleases.find(x=>x.tag===$('developerVersion').value)
+ if(!release?.installable||release.current||applying)return
+ const title=release.legacy?'Open legacy Ember Mods '+release.tag+'?':'Switch Ember Mods to '+release.tag+'?'
+ const message=release.legacy?'The original app will download from GitHub and open separately with its own local data. Your installed EmberMods stays open and unchanged. Legacy builds have no in-app updater.':'The app will download and verify the GitHub installer, back up your settings, close, and replace the current installation. Profiles and mods stay on disk. Older builds may not support newer settings.'
+ if(!await ask(title,message,release.legacy?'Open legacy build':'Switch version'))return
+ applying=true;refreshUpdates();developerSelection();$('developerStatus').textContent='Downloading and verifying '+release.tag+'…'
+ try{await api('switchDeveloperVersion',{tag:release.tag,token:developerToken,confirmed:true});if(release.legacy){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent='Legacy '+release.tag+' opened separately. Your current app is still installed and running.'}else win('close')}
+ catch(e){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent=e.message}
+}

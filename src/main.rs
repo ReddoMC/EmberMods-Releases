@@ -6,6 +6,7 @@ mod profiles;
 mod r2;
 mod steam;
 mod update;
+mod versions;
 include!(concat!(env!("OUT_DIR"), "/covers.rs"));
 mod running;
 mod playtime;
@@ -519,6 +520,14 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     if op == "chunk" || op == "versions" {
         return catalog::query(root, s(&input["url"]), input["key"].as_str());
     }
+    if op == "developerMode" { return versions::set_enabled(root, input["enabled"] == true); }
+    if matches!(op, "developerVersions" | "switchDeveloperVersion") {
+        versions::require_enabled(root)?;
+        return if op == "developerVersions" { versions::list(s(&input["token"])) } else {
+            ensure!(input["confirmed"] == true, "Confirm installation first");
+            versions::install(root, s(&input["tag"]), s(&input["token"]))
+        };
+    }
     if op == "checkUpdate" {
         return update::check();
     }
@@ -882,7 +891,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.0.4 {origin}");
+        println!("EmberMods 1.1.0 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -946,7 +955,7 @@ fn start() -> Result<()> {
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
                 "close" => *flow = ControlFlow::Exit,
-                "drag" if !window.is_maximized() => {
+                "drag" => {
                     let _ = window.drag_window();
                 }
                 edge if !window.is_maximized() => {
@@ -1074,7 +1083,7 @@ fn serve(server: tiny_http::Server, origin: String, root: PathBuf) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn scratch() -> PathBuf {
+    pub(super) fn scratch() -> PathBuf {
         let dir = env::temp_dir().join(format!(
             "ember-test-{}-{}",
             std::process::id(),
@@ -1128,10 +1137,10 @@ mod tests {
         let pack = "BepInEx-BepInExPack-5.4.2305";
         fs::copy(".dependencies/pack.zip", root.join(format!("{pack}.zip")))?;
         fs::write(
-            root.join("Example-Mod-1.0.4.zip"),
+            root.join("Example-Mod-1.1.0.zip"),
             fixture("BepInEx/plugins/example.dll"),
         )?;
-        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.4","deps":[pack]}});
+        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.1.0","deps":[pack]}});
         let a = prepare(&profile, &root, &mods)?;
         let plugin = a.join("BepInEx/plugins/Example-Mod/example.dll");
         assert!(plugin.is_file());

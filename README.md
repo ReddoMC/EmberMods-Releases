@@ -2,13 +2,37 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.0.4 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.0.4/EmberMods-Setup-1.0.4-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.0/EmberMods-Setup-1.1.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
 Download the x64 `.msi` from Releases. Keep Microsoft Edge WebView2 Runtime installed. The per-user installer adds Ember Mods to the Start menu and keeps profiles in a separate directory under `%LOCALAPPDATA%\EmberMods`. Use one instance at a time. Only install mods you trust. Compatibility varies by game, mod loader and store.
 
-Starting with 0.6.0, Ember Mods checks GitHub Releases on startup and every six hours. Choose **Settings → App & updates** to check manually or disable automatic checks. You decide when to install an update. Reopen the app from Start when Windows Installer finishes.
+Starting with 0.6.0, Ember Mods checks GitHub Releases on startup and every six hours. Choose **Settings → App & updates** to check manually or disable automatic checks. You decide when to install an update. Setup launches the app when it finishes.
+
+## Developer mode and version switching
+
+In **Settings → App & updates**, click **Reddo** three times. The same page then
+shows **Disable Developer Mode** and a version chooser. Stable releases are
+unlabelled; GitHub prereleases show **[BETA]**, drafts show **[DEV]**, and only versions
+0.1.0 through 0.5.0 show **[LEGACY]**. Drafts require your own GitHub token with repository
+Contents read permission and a collaborator account allowed to view drafts. The
+token stays in memory for the session, is never saved, and is cleared on disable.
+Public releases work without a token, subject to GitHub API rate limits.
+
+Switching verifies the installer against GitHub's SHA256 digest, backs up
+`library.json` and `playtime.json` under `%LOCALAPPDATA%\EmberMods\Updates`, then
+replaces the installed MSI. Profiles and downloaded mods remain on disk. Older
+versions may not understand newer settings. Version 0.6.0 and newer replace the
+installed version. The five legacy builds instead open separately from a verified
+portable ZIP, leave the current app installed and running, and use isolated local
+data under `%LOCALAPPDATA%\EmberMods\Legacy`. They do not have an in-app updater.
+Releases need a checksummed Windows MSI (or portable ZIP for legacy builds).
+
+To distribute a beta, mark its GitHub release as a prerelease; to keep a build
+private, leave it as a draft. Normal updater notifications use only the latest
+stable release and continue to require the publisher signature. Publishing older
+legacy builds must keep **Set as latest release** unchecked.
 
 ## Build from source
 
@@ -88,7 +112,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v1.0.4 includes a signed `update.json` for the published Windows installer and
+v1.1.0 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against

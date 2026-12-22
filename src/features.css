@@ -313,3 +313,15 @@ body.still #borderGlow::after,body.still #chrome::after{display:none}
 .modVersion{color:#aaaaba;white-space:nowrap;font-size:12px}.disabledTag{display:inline-block;border:1px solid #d5a54980;color:#ffdc95;background:#72501645;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;margin-left:9px}
 article.modDisabled{border-style:dashed;border-color:#967342;background-image:repeating-linear-gradient(135deg,#d9ae4a06 0 8px,transparent 8px 16px)}
 article.modDisabled>img{filter:grayscale(1);opacity:.5}.importMod{display:flex;gap:12px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}.importMod img{width:44px;height:44px;object-fit:cover;border-radius:8px}.importMod small{display:block;color:#a6a6b5}.importMod .grow{min-width:0;overflow-wrap:anywhere}.importMod .disabledTag{margin:0}.importPackages{max-height:300px;overflow:auto;background:var(--canvas);border-radius:10px}.importPlan{padding:12px;background:var(--raised);border-radius:8px;margin:12px 0}
+
+/* Above mode remains click-through, including when a settings dialog is open. */
+body[data-flame-layer=above] #borderGlow{z-index:90}
+body[data-flame-layer=above] #chrome::before,body[data-flame-layer=above] #chrome::after{display:none}
+.creditName{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;border-radius:2px}
+.creditName:hover{color:var(--accent);background:none}
+#developerPanel{border:1px solid var(--line);border-radius:12px;padding:16px;margin:18px 0}
+#developerPanel input{display:block;width:100%;margin-top:8px}#developerVersion{flex:1;min-width:220px}
+
+@supports(mask-composite:exclude){
+ body[data-flame-layer=above]:not([data-glow=off]) dialog[open]::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:var(--glow-opacity);background:radial-gradient(circle 180px at var(--pointer-x,-500px) var(--pointer-y,-500px),var(--frame-core,#fff5ce),transparent 80%),var(--frame-spectrum,var(--ember-spectrum)) 0 50% / 200% 100%;mask:var(--frame-mask);mask-composite:add}
+}
