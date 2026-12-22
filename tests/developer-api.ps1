@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$Executable,[string]$Version='1.1.0')
 $ErrorActionPreference='Stop'
+trap { Write-Output "::error::$($_.Exception.Message)"; exit 1 }
 $testRoot=Join-Path (Get-Location) '.dependencies/developer-api-data'
 New-Item -ItemType Directory -Force $testRoot | Out-Null
 $oldLocal=$env:LOCALAPPDATA

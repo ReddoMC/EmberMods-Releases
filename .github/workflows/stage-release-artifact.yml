@@ -48,6 +48,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference='Stop'
+          trap { Write-Output "::error::$($_.Exception.Message)"; exit 1 }
           if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:BUILD_RUN -notmatch '^\d+$') { throw 'Invalid build reference' }
           $run=gh api "repos/$env:GH_REPO/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
           if ($run.head_branch -ne "release/v$env:VERSION") { throw 'Wrong build branch' }
