@@ -1,9 +1,17 @@
-Ember Mods 1.0.1 | Windows x64 desktop preview
+Ember Mods 1.0.2 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 1.0.2
+- The flame glow reaches all four interface edges, including the scrollbar side,
+  and fades smoothly inward. The ember shimmer and mouse highlight are preserved.
+- Appearance has independent Ember, Flame, Gold and Highlight color controls with
+  live preview, save/cancel and a reset to the original ember colors.
+- Generate the running app's window/taskbar icon on the fly: follow the accent or
+  choose a custom icon color. Windows may cache pinned shortcut icons separately.
 
 Changes in 1.0.1
 - The optional app border uses the same ember spectrum and moving shimmer as

@@ -833,6 +833,14 @@ fn main() {
         std::process::exit(1)
     }
 }
+fn runtime_icon(action: &str) -> Option<tao::window::Icon> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let encoded = action.strip_prefix("icon:")?;
+    if encoded.len() > 22000 { return None; }
+    let rgba = STANDARD.decode(encoded).ok()?;
+    if rgba.len() != 64 * 64 * 4 { return None; }
+    tao::window::Icon::from_rgba(rgba, 64, 64).ok()
+}
 fn app_icon() -> Option<tao::window::Icon> {
     use tao::platform::windows::IconExtWindows;
     tao::window::Icon::from_resource(1, None).ok()
@@ -882,7 +890,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.0.1 {origin}");
+        println!("EmberMods 1.0.2 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -940,6 +948,10 @@ fn start() -> Result<()> {
         let _keep_alive = (&view, &window, &context, &instance);
         *flow = ControlFlow::Wait;
         if let Event::UserEvent(ref action) = event {
+            if action.starts_with("icon:") {
+                if let Some(icon) = runtime_icon(action) { window.set_window_icon(Some(icon)); }
+                return;
+            }
             use tao::window::ResizeDirection::*;
             match action.as_str() {
                 "show" => { window.set_visible(true); window.set_minimized(false); },
@@ -1087,6 +1099,14 @@ mod tests {
         dir
     }
     #[test]
+    fn runtime_icon_payload_validation() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        assert!(runtime_icon("not-an-icon").is_none());
+        assert!(runtime_icon("icon:invalid").is_none());
+        assert!(runtime_icon(&format!("icon:{}", STANDARD.encode([255u8; 4]))).is_none());
+        assert!(runtime_icon(&format!("icon:{}", STANDARD.encode(vec![255u8; 64*64*4]))).is_some());
+    }
+    #[test]
     fn catalog() {
         let games: V = serde_json::from_str(GAMES).unwrap();
         for (i, g) in games.as_array().unwrap().iter().enumerate() {
@@ -1128,10 +1148,10 @@ mod tests {
         let pack = "BepInEx-BepInExPack-5.4.2305";
         fs::copy(".dependencies/pack.zip", root.join(format!("{pack}.zip")))?;
         fs::write(
-            root.join("Example-Mod-1.0.1.zip"),
+            root.join("Example-Mod-1.0.2.zip"),
             fixture("BepInEx/plugins/example.dll"),
         )?;
-        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.1","deps":[pack]}});
+        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.2","deps":[pack]}});
         let a = prepare(&profile, &root, &mods)?;
         let plugin = a.join("BepInEx/plugins/Example-Mod/example.dll");
         assert!(plugin.is_file());
