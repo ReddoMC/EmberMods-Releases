@@ -29,4 +29,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          LEGACY_SOURCE_SHA: ${{ inputs.source_ref }}
         run: ./tools/package-legacy.ps1 -Source .dependencies/legacy-input

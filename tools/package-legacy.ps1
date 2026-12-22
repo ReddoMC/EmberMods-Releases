@@ -33,7 +33,7 @@ This archival release is not promoted to latest and does not trigger stable upda
 "@ | Set-Content $notes -Encoding utf8
  gh release view $tag --json isDraft --jq .isDraft 2>$null | Out-Null
  if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists; refusing to overwrite" }
- gh release create $tag --draft --title "Ember Mods $version [LEGACY]" --target $env:GITHUB_SHA --notes-file $notes
+ gh release create $tag --draft --title "Ember Mods $version [LEGACY]" --target $env:LEGACY_SOURCE_SHA --notes-file $notes
  if ($LASTEXITCODE) { throw "Cannot create $tag" }
  gh release upload $tag @uploads $sums
  if ($LASTEXITCODE) { throw "Cannot upload $tag" }
