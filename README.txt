@@ -1,3 +1,6 @@
+WHAT'S NEW IN 1.1.2
+- Recognizes silksong_modding's BepInExPack_Silksong as the loader, fixing the false no-enabled-pack error.
+
 WHAT'S NEW IN 1.1.1
 - Manage profiles from the three-dot menu beside the profile selector.
 - Rename, duplicate, open the profile folder or delete with confirmation.
@@ -10,7 +13,7 @@ Changes in 1.1.0
 - Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
 - Version switching preserves profiles and backs up library/playtime settings.
 
-Ember Mods 1.1.1 | Windows x64 desktop preview
+Ember Mods 1.1.2 | Windows x64 desktop preview
 
 Use the three-dot button beside a game profile to rename, duplicate, open its folder or delete it. Copies include mod versions, disabled states and configs. Keep at least one profile per game.
 

@@ -893,7 +893,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.1.1 {origin}");
+        println!("EmberMods 1.1.2 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -1128,6 +1128,31 @@ mod tests {
         }
         assert!(package("../test-X-1").is_err());
         fs::remove_dir_all(dir).unwrap()
+    }
+    #[test]
+    fn silksong_pack_is_a_loader_and_prepares_multiplayer_plugins() -> Result<()> {
+        let root = scratch();
+        let profile = root.join("profile");
+        let key = "silksong_modding-BepInExPack_Silksong";
+        let pack = format!("{key}-1.0.0"); // Synthetic package fixture, not a published version.
+        assert!(loader_ids().contains(&key));
+        assert!(loader_ids().contains(&"BepInEx-BepInExPack_Silksong"));
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for path in ["BepInExPack_Silksong/winhttp.dll", "BepInExPack_Silksong/doorstop_config.ini", "BepInExPack_Silksong/BepInEx/core/BepInEx.Preloader.dll"] {
+            zip.start_file(path, zip::write::SimpleFileOptions::default())?;
+            zip.write_all(b"synthetic fixture")?;
+        }
+        fs::write(root.join(format!("{pack}.zip")), zip.finish()?.into_inner())?;
+        fs::write(root.join("Example-SilksongMultiplayer-1.0.0.zip"),fixture("BepInEx/plugins/multiplayer.dll"))?;
+        let mut mods=json!({key:{"full":pack,"deps":[]},"Example-SilksongMultiplayer":{"full":"Example-SilksongMultiplayer-1.0.0","deps":[pack]}});
+        let active=prepare(&profile,&root,&mods)?;
+        assert!(active.join(MONO).is_file());
+        assert!(active.join("winhttp.dll").is_file());
+        assert!(active.join("BepInEx/plugins/Example-SilksongMultiplayer/multiplayer.dll").is_file());
+        mods[key]["off"]=json!(true);
+        assert!(prepare(&profile,&root,&mods).unwrap_err().to_string().contains("No enabled BepInEx pack"));
+        fs::remove_dir_all(root)?;
+        Ok(())
     }
     #[test]
     #[ignore = "uses downloaded BepInExPack 5.4.2305 fixture"]
