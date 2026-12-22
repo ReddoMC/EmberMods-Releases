@@ -899,6 +899,7 @@ fn start() -> Result<()> {
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
     let test = audio_test || env::args().any(|a| a == "--desktop-test");
+    let download_root=root.clone();
     let webdata = root.join("WebView");
     fs::create_dir_all(&webdata)?;
     let url = format!("{origin}/");
@@ -962,28 +963,39 @@ fn start() -> Result<()> {
                         let (m,f)=(m.parse::<u64>()?,f.parse::<u64>()?);
                         let dialog=WindowBuilder::new().with_title("Nexus Mods - Confirm download")
                             .with_inner_size(LogicalSize::new(860.,680.)).build(target)?;
-                        let nav=bridge.clone();
-                        let new=bridge.clone();
+                        let done=bridge.clone();
+                        let path=nexus::incoming(&download_root,m,f)?;
+                        if path.exists(){fs::remove_file(&path)?;}
+                        let expected=path.clone();
+                        let mut started=false;
                         let web=wry::WebViewBuilder::new_with_web_context(&mut context)
-                            .with_url(format!("https://www.nexusmods.com/slimerancher/mods/{m}?tab=files&file_id={f}&nmm=1"))
-                            .with_navigation_handler(move |uri|{
-                                if uri.starts_with("nxm://"){let _=nav.send_event(uri);return false}
-                                uri.starts_with("https://")
+                            .with_url(format!("https://www.nexusmods.com/slimerancher/mods/{m}?tab=files&file_id={f}"))
+                            .with_navigation_handler(|uri|nexus::site(&uri))
+                            .with_new_window_req_handler(|_,_|wry::NewWindowResponse::Deny)
+                            .with_download_started_handler(move |uri,dest|{
+                                if started||!nexus::site(&uri){return false}
+                                started=true;
+                                *dest=path.clone();
+                                true
                             })
-                            .with_new_window_req_handler(move |uri,_|{
-                                if uri.starts_with("nxm://"){let _=new.send_event(uri);}
-                                wry::NewWindowResponse::Deny
+                            .with_download_completed_handler(move |_,saved,success|{
+                                let ok=success && saved.as_ref()==Some(&expected);
+                                let _=done.send_event(format!("nxDone:{m}:{f}:{ok}"));
                             }).build(&dialog)?;
                         Ok((web,dialog))
                     })();
                     popup=result.ok();
-                    if popup.is_none(){let _=view.evaluate_script("window.nxResult?.('')");}
+                    if popup.is_none(){let _=view.evaluate_script("window.nxResult?.(false)");}
                 }
-                uri if uri.starts_with("nxm://") && popup.is_some() => {
-                    if let Ok(value)=serde_json::to_string(uri){
-                        let _=view.evaluate_script(&format!("window.nxResult?.({value})"));
+                event if event.starts_with("nxDone:") && popup.is_some() => {
+                    let parts:Vec<_>=event.split(':').collect();
+                    if parts.len()==4 {
+                        let ok=parts[3]=="true";
+                        let id=serde_json::to_string(&format!("{}:{}",parts[1],parts[2])).unwrap();
+                        let _=view.evaluate_script(&format!("window.nxResult?.({ok},{id})"));
                     }
                 }
+
                 "nxClose" => {popup=None;}
                 "show" => { window.set_visible(true); window.set_minimized(false); },
                 "min" => window.set_minimized(true),

@@ -1,7 +1,7 @@
 WHAT'S NEW IN 1.2.0 (testing only)
 - Library and game headers show Nexus Mods or Thunderstore badges.
 - Slime Rancher 1 supports Nexus browsing, files, requirements, updates, local profiles and SRML config editing.
-- Use Set up SRML first. Supported packages are SRML DLL mods inside ZIPs. Account connection uses a personal API key for testing only.
+- Use Set up SRML first. Supported packages are SRML DLL mods inside ZIPs. Sign in on Nexus in the confirmation window or select an already downloaded ZIP. No token needed.
 
 Changes in 1.1.0
 - Choose flames above or under UI elements in Appearance.

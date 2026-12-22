@@ -668,6 +668,7 @@ async function switchDeveloperVersion(){
  catch(e){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent=e.message}
 }
 
+
 // Provider badges are inline so the library also works offline.
 function isNexus(game=g){return game?.provider==='nexus'}
 function provider(game){
@@ -718,31 +719,16 @@ function nxDialog(title,html,label,read){
   $('nxContinue').onclick=()=>{result=read();sheet.close()}
  })
 }
-async function nxConnect(){
- const token=await nxDialog('Nexus Mods account required','<p>You need a Nexus Mods account to download Nexus mods.</p><p>Testing build · Connect with your personal API key for this session. Never enter your password here.</p>'+nxExternal('https://www.nexusmods.com/users/myaccount?tab=api+access','Get my API key')+'<p><input type="password" id="nxKey" autocomplete="off" aria-label="Personal API key" placeholder="Paste API key"></p>','Connect account',()=>$('nxKey').value.trim())
- if(!token)return null
- const premium=await api('nxLogin',{apiKey:token})
- note('Connected for this session')
- return premium
-}
-async function nxAccountPanel(){
- const panel=document.createElement('div')
- panel.className='panel row wrap'
- $('body').prepend(panel)
- const account=await api('nxAccount')
- if(!panel.isConnected)return
- panel.innerHTML=provider(g)+'<small class="grow">'+(account===null?'Browse without signing in':account?'Premium · Connected':'Free · Connected')+'</small><button>'+(account===null?'Connect account':'Disconnect')+'</button>'
- panel.querySelector('button').onclick=()=>run(async()=>{
-  if(account===null)await nxConnect()
-  else await api('nxLogout')
-  shell()
- })
-}
 async function nxConfirm(mod,file){
- if(!window.ipc)throw Error('Use the Windows desktop app to confirm a download.')
- note('Confirm your download in the Nexus Mods window. Sign in there if prompted.',true)
+ if(!window.ipc)return false
+ note('Sign in and confirm the file on Nexus Mods. Close the window to cancel.',true)
  return new Promise(resolve=>{
-  window.nxResult=uri=>{delete window.nxResult;resolve(uri)}
+  window.nxResult=(ok,id)=>{
+   if(id&&id!==mod+':'+file)return
+   delete window.nxResult
+   win('nxClose')
+   resolve(!!ok)
+  }
   win('nxOpen:'+mod+':'+file)
  })
 }
@@ -750,8 +736,7 @@ async function nxInstall(keys){
  const queue=Array.isArray(keys)?keys:[keys]
  if(!queue.length)return
  if(queue.length===1&&queue[0]==='nexus-2'){nxSetup();return}
- const premium=(await api('nxAccount'))??await nxConnect()
- if(premium===null)return
+
  const plan=new Map(),list=mods()
  async function add(key){
   if(plan.has(key))return true
@@ -760,28 +745,24 @@ async function nxInstall(keys){
   const mod=x.modId
   note('Checking files for '+x.name,true)
   const data=await api('nxDetail',{mod})
-  const files=(await api('nxFiles',{mod})).filter(f=>[1,2,3].includes(f.category_id)&&/\.zip$/i.test(f.file_name))
-  if(!files.length)throw Error('No supported SRML ZIP for '+x.name+'. Check the author’s installation instructions.')
-  if(!data?.modRequirements?.nexusRequirements?.nodes)throw Error('Requirements unavailable. Check this mod on Nexus Mods.')
+  const files=(await api('nxFiles',{mod})).filter(f=>[1,2,3].includes(f.categoryId)&&Number(f.sizeInBytes)<=134217728)
+  if(!files.length)throw Error('No current files under 128 MiB for '+x.name+'. Check the author’s installation instructions.')
+  if(!data?.modRequirements?.nexusRequirements?.nodes)throw Error('Requirements unavailable. Check this mod on the website.')
   const req=nxRequirements(data).filter(r=>r.modId!==2&&r.modId!==mod)
-  const choice=await nxDialog(x.name,'<p>Select a trusted SRML mod ZIP. Check the author’s instructions before installing.</p>'+nxExternal(nxPage(mod)+'?tab=files','View files and instructions')+
-   '<p><select id="nxFile" aria-label="Mod file">'+files.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+' · '+esc(f.version)+' · '+esc(f.file_name)+'</option>').join('')+'</select></p>'+
-   (req.length?'<h3>Review dependencies</h3><p>Uncheck optional requirements you don’t need.</p>':'')+req.map((r,i)=>'<p><label><input type="checkbox" checked data-req="'+i+'"> '+esc(r.modName)+' '+esc(r.notes)+'</label></p>').join('')+'<small>SRML is installed separately using Set up SRML.</small>',
-   premium?'Download':'Confirm on Nexus Mods',()=>({file:files[+$('nxFile').value],requires:[...sheet.querySelectorAll('[data-req]:checked')].map(b=>'nexus-'+req[+b.dataset.req].modId)}))
+  const choice=await nxDialog(x.name,'<p>You need a Nexus Mods account to download mods. Sign in on the official page if prompted. Select a trusted SRML mod ZIP. Check the author’s instructions before installing.</p>'+nxExternal(nxPage(mod)+'?tab=files','View files and instructions')+
+   '<p><select id="nxFile" aria-label="Mod file">'+files.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+' · '+esc(f.version)+' · '+bytesLabel(+f.sizeInBytes)+'</option>').join('')+'</select></p>'+
+   (req.length?'<h3>Review dependencies</h3><p>Uncheck optional requirements you don’t need.</p>':'')+req.map((r,i)=>'<p><label><input type="checkbox" checked data-req="'+i+'"> '+esc(r.modName)+' '+esc(r.notes)+'</label></p>').join('')+'<small>SRML is installed separately using Set up SRML.</small><p><label><input id="nxLocal" type="checkbox"> Use a ZIP I downloaded in my browser</label></p>',
+   'Continue',()=>({local:$('nxLocal').checked,file:files[+$('nxFile').value],requires:[...sheet.querySelectorAll('[data-req]:checked')].map(b=>'nexus-'+req[+b.dataset.req].modId)}))
   if(!choice)return false
   const {file,requires}=choice
-  plan.set(key,{...x,version:file.version||x.versions[0][0],catalogVersion:x.versions[0][0],fileId:file.file_id,requires,off:!!list[key]?.off})
+  plan.set(key,{...x,version:file.version||x.versions[0][0],catalogVersion:x.versions[0][0],fileId:file.fileId,requires,off:!!list[key]?.off})
   for(const dep of requires){
    if(list[dep]?.off)throw Error('Enable '+list[dep].name+' before installing '+x.name)
    if(!list[dep]&&!await add(dep))return false
   }
-  let uri=''
-  try{
-   if(!premium){uri=await nxConfirm(mod,file.file_id);if(!uri)return false}
-   note('Downloading '+x.name,true)
-   await api('nxDownload',{mod,file:file.file_id,uri})
-  }finally{if(!premium)win('nxClose')}
-  return true
+  if(!choice.local&&!await nxConfirm(mod,file.fileId))return false
+  note('Checking '+x.name,true)
+  return api(choice.local?'nxPick':'nxDownload',{mod,file:file.fileId})
  }
  for(const key of queue)if(!await add(key)){note('Download cancelled');return}
  Object.assign(list,Object.fromEntries(plan))
