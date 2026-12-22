@@ -168,6 +168,11 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(saved[0].folder,'D:\\Example')
  await click('#settings')
  await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));assert($('#systemSettings').textContent.includes('Made by Reddo (AI-Assisted)'));await click('[data-pref="appearance"]')
+ const flames={red:['#ff214a','#ff5827','#ffba51','#fff5ce'],violet:['#7950ff','#b36bff','#eb9bff','#fff0ff'],blue:['#247bff','#2bbfff','#70e9ff','#e8fbff'],green:['#1ea477','#38dc9b','#b7f36b','#f0ffda'],orange:['#e64a1f','#ff8b38','#ffd276','#fff3d4']}
+ for(const [id,colors] of Object.entries(flames)){
+  await click('[data-palette="'+id+'"]')
+  for(const [i,key] of ['glowRed','glowOrange','glowGold','glowCore'].entries())assert.equal($('#color-'+key).value,colors[i])
+ }
  await click('[data-palette="blue"]');await click('#optionsSave')
  assert.equal(saved.preferences.accent,'blue')
  await click('#settings')
@@ -189,7 +194,7 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal($('#pref-background'),null)
  await click('#optionsCancel')
  assert.equal(w.document.body.dataset.glow,'off')
- assert.equal(w.document.documentElement.style.getPropertyValue('--frame-red'),'#ff214a')
+ assert.equal(w.document.documentElement.style.getPropertyValue('--frame-red'),'#247bff')
  await click('#settings')
  $('#pref-borderGlow').value='subtle'
  assert.equal($('#pref-appIconMode').value,'accent')

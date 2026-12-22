@@ -890,7 +890,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.0.2 {origin}");
+        println!("EmberMods 1.0.3 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -1148,10 +1148,10 @@ mod tests {
         let pack = "BepInEx-BepInExPack-5.4.2305";
         fs::copy(".dependencies/pack.zip", root.join(format!("{pack}.zip")))?;
         fs::write(
-            root.join("Example-Mod-1.0.2.zip"),
+            root.join("Example-Mod-1.0.3.zip"),
             fixture("BepInEx/plugins/example.dll"),
         )?;
-        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.2","deps":[pack]}});
+        let mut mods = json!({"BepInEx-BepInExPack":{"full":pack,"deps":[]},"Example-Mod":{"full":"Example-Mod-1.0.3","deps":[pack]}});
         let a = prepare(&profile, &root, &mods)?;
         let plugin = a.join("BepInEx/plugins/Example-Mod/example.dll");
         assert!(plugin.is_file());
