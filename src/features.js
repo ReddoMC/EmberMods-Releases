@@ -277,9 +277,8 @@ const presetFlames={
 }
 const flameFields={glowRed:'Ember',glowOrange:'Flame',glowGold:'Gold',glowCore:'Highlight'}
 function appPreferences(){
- const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all',appIconMode:'accent',appIconColor:'#f23838'}
+ const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
  const p={...base,...(presetFlames[state.preferences?.accent]||flameDefaults),...state.preferences},colors=palettes[p.accent]||palettes.red
- if(!/^#[0-9a-f]{6}$/i.test(p.appIconColor))p.appIconColor='#f23838'
  for(const key of Object.keys(flameDefaults))if(!/^#[0-9a-f]{6}$/i.test(p[key]))p[key]=flameDefaults[key]
  return {primary:colors[1],canvas:colors[2],surface:colors[3],...p}
 }
@@ -289,24 +288,7 @@ function frameSpectrum(p){
  const tail=red===flameDefaults.glowRed?'#ff2840':red,deep=red===flameDefaults.glowRed?'#e7133c':red
  return 'linear-gradient(110deg,'+[[red,0],[orange,14],[gold,21],[core,24],[warm,27],[tail,38],[deep,48],[red,50],[orange,64],[gold,71],[core,74],[warm,77],[tail,88],[deep,98],[red,100]].map(([color,stop])=>color+' '+stop+'%').join(',')+')'
 }
-const iconFields={appIconColor:'App icon'}
-let iconImagePromise,iconRequest=0,lastIconColor=''
-async function updateNativeIcon(p){
- if(!window.ipc?.postMessage)return
- const color=p.appIconMode==='custom'?p.appIconColor:p.primary
- if(color===lastIconColor)return
- lastIconColor=color;const request=++iconRequest
- try{
-  iconImagePromise??=new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('App icon image unavailable'));image.src='/mark.svg'})
-  const image=await iconImagePromise;if(request!==iconRequest)return
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=64
-  const context=canvas.getContext('2d');context.drawImage(image,0,0,64,64);context.globalCompositeOperation='source-in';context.fillStyle=color;context.fillRect(0,0,64,64)
-  const rgba=context.getImageData(0,0,64,64).data
-  win('icon:'+btoa(String.fromCharCode(...rgba)))
- }catch{if(request===iconRequest)lastIconColor=''}
-}
 const options={
- appIconMode:['App icon color',{accent:'Follow accent',custom:'Custom color'}],
  borderGlow:['Flame border glow',{off:'Off',subtle:'Subtle',vivid:'Vivid'}],
  tracking:['Modded playtime tracking',{on:'Enabled',off:'Disabled'}],
  cardActivity:['Playtime & last played',{show:'Show',hide:'Hide'}],
@@ -342,7 +324,6 @@ function styleApp(p=prefs()){
  root.style.setProperty('--frame-spectrum',frameSpectrum(p))
  root.style.setProperty('--frame-red',p.glowRed);root.style.setProperty('--frame-orange',p.glowOrange);root.style.setProperty('--frame-core',p.glowCore)
  document.body.dataset.glow=p.borderGlow
- updateNativeIcon(p)
  document.body.classList.toggle('hideActivity',p.cardActivity==='hide')
 }
 const colorFields={primary:'Accent',canvas:'Background',surface:'Panels'}
@@ -356,7 +337,7 @@ function previewTheme(){
  document.querySelectorAll('[data-palette]').forEach(x=>x.classList.toggle('chosen',draft.accent===x.dataset.palette))
 }
 function showColors(){
- for(const id of Object.keys({...colorFields,...flameFields,...iconFields})){
+ for(const id of Object.keys({...colorFields,...flameFields})){
   $('color-'+id).value=draft[id]
   $('hex-'+id).value=draft[id].toUpperCase()
  }
@@ -370,7 +351,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The stronger glow covers the interface edges and fades inward behind the interface. Reduced motion keeps the shimmer still.</p><div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><h3>App icon</h3>'+selectRow('appIconMode')+'<div class="colorControls"><div><small>Custom icon color</small><div class="row"><input type="color" aria-label="App icon color" id="color-appIconColor"><input spellcheck="false" aria-label="App icon hex" id="hex-appIconColor" maxlength="7"></div></div></div><p>Generates the running app’s window and taskbar icon. Windows may keep cached colors for pinned shortcuts.</p></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.0.3</h3><p>Made by Reddo (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The stronger glow covers the interface edges and fades inward behind the interface. Reduced motion keeps the shimmer still.</p><div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.0.3</h3><p>Made by Reddo (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
   for(const el of document.querySelectorAll('[data-pref]')){el.classList.toggle('on',el===btn);$(el.dataset.pref).hidden=el!==btn}
@@ -378,10 +359,10 @@ $('settings').onclick=()=>{
  for(const btn of document.querySelectorAll('[data-palette]'))btn.onclick=()=>choosePalette(btn.dataset.palette)
  $('themeReset').onclick=()=>choosePalette('red')
  $('flameReset').onclick=()=>{Object.assign(draft,flameDefaults);showColors()}
- for(const id of Object.keys({...colorFields,...flameFields,...iconFields})){
+ for(const id of Object.keys({...colorFields,...flameFields})){
   const color=$('color-'+id),hex=$('hex-'+id)
-  color.oninput=()=>{draft[id]=color.value;if(id in colorFields)draft.accent='custom';if(id in iconFields){draft.appIconMode='custom';$('pref-appIconMode').value='custom'}hex.value=color.value.toUpperCase();previewTheme()}
-  hex.oninput=()=>{if(/^#?[0-9a-f]{6}$/i.test(hex.value)){draft[id]=color.value='#'+hex.value.replace('#','');if(id in colorFields)draft.accent='custom';if(id in iconFields){draft.appIconMode='custom';$('pref-appIconMode').value='custom'}previewTheme()}}
+  color.oninput=()=>{draft[id]=color.value;if(id in colorFields)draft.accent='custom';hex.value=color.value.toUpperCase();previewTheme()}
+  hex.oninput=()=>{if(/^#?[0-9a-f]{6}$/i.test(hex.value)){draft[id]=color.value='#'+hex.value.replace('#','');if(id in colorFields)draft.accent='custom';previewTheme()}}
   hex.onblur=()=>hex.value=draft[id].toUpperCase()
  }
  for(const id of Object.keys(options))$('pref-'+id).onchange=e=>{draft[id]=e.target.value;previewTheme()}
@@ -393,6 +374,7 @@ $('optionsCancel').onclick=()=>$('options').close()
 $('optionsSave').onclick=()=>run(async()=>{
  if(palettes[$('pref-accent').value]&&draft.accent!==$('pref-accent').value)choosePalette($('pref-accent').value)
  for(const id of Object.keys(options))draft[id]=$('pref-'+id).value
+ delete draft.appIconMode;delete draft.appIconColor
  state.preferences={...draft};$('options').close();await save();styleApp()
  sort=prefs().sorting;limit=+prefs().pageSize
  if(!g){libraryFilter=prefs().shelf;home()}else if($('sort')){$('sort').value=sort;render()}

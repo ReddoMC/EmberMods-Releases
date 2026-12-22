@@ -833,14 +833,6 @@ fn main() {
         std::process::exit(1)
     }
 }
-fn runtime_icon(action: &str) -> Option<tao::window::Icon> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    let encoded = action.strip_prefix("icon:")?;
-    if encoded.len() > 22000 { return None; }
-    let rgba = STANDARD.decode(encoded).ok()?;
-    if rgba.len() != 64 * 64 * 4 { return None; }
-    tao::window::Icon::from_rgba(rgba, 64, 64).ok()
-}
 fn app_icon() -> Option<tao::window::Icon> {
     use tao::platform::windows::IconExtWindows;
     tao::window::Icon::from_resource(1, None).ok()
@@ -948,10 +940,6 @@ fn start() -> Result<()> {
         let _keep_alive = (&view, &window, &context, &instance);
         *flow = ControlFlow::Wait;
         if let Event::UserEvent(ref action) = event {
-            if action.starts_with("icon:") {
-                if let Some(icon) = runtime_icon(action) { window.set_window_icon(Some(icon)); }
-                return;
-            }
             use tao::window::ResizeDirection::*;
             match action.as_str() {
                 "show" => { window.set_visible(true); window.set_minimized(false); },
@@ -1097,14 +1085,6 @@ mod tests {
         ));
         fs::create_dir(&dir).unwrap();
         dir
-    }
-    #[test]
-    fn runtime_icon_payload_validation() {
-        use base64::{Engine, engine::general_purpose::STANDARD};
-        assert!(runtime_icon("not-an-icon").is_none());
-        assert!(runtime_icon("icon:invalid").is_none());
-        assert!(runtime_icon(&format!("icon:{}", STANDARD.encode([255u8; 4]))).is_none());
-        assert!(runtime_icon(&format!("icon:{}", STANDARD.encode(vec![255u8; 64*64*4]))).is_some());
     }
     #[test]
     fn catalog() {

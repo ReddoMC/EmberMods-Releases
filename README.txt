@@ -6,6 +6,8 @@ Settings tab. Use the title bar Settings button for library and layout preferenc
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
 
 Changes in 1.0.3
+- Removes experimental custom app icon generation and its settings. The standard
+  bundled Windows icon is used; in-app logo accent coloring is preserved.
 - All theme presets now set matching flame palettes as well as interface colors.
   Ember keeps the original spectrum; Iris, Lagoon, Grove and Copper have their
   own violet/pink, blue/cyan, green/lime and orange/gold flames.

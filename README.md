@@ -48,8 +48,9 @@ scrollbar side. Customize its four colors under Appearance, with live preview
 and a reset to the original ember spectrum. Theme presets set matching flame
 palettes too. Flames sit above the background and below text and controls,
 including in the header. Subtle and Vivid use stronger inward fades. Reduced motion keeps the glow still.
-The running app icon is generated on the fly and can follow the accent or use an
-independent color. Windows may cache installed or pinned shortcut icons separately. Hyperglass has been removed. The logo follows the selected
+The app uses its standard bundled Windows icon; experimental runtime icon
+customization has been removed. The in-app logo still follows the accent.
+ Hyperglass has been removed. The logo follows the selected
 accent color. Disabled mods have a badge, a dashed outline and a grayscale icon.
 
 Exports use **.emberpack**. Windows Setup registers the extension, so opening a
