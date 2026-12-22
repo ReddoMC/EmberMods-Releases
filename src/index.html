@@ -230,7 +230,7 @@ async function load(){
 }
 function shell(){
  const b=g.loader!=='none'
- page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1><div class="gameActivity" data-activity="'+g.id+'">'+activityMarkup(g.id)+'</div></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
+ page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1><div class="gameActivity" data-activity="'+g.id+'">'+activityMarkup(g.id)+'</div></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select>'+profileMenu()+'<button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
  {
  const panel=document.createElement('div')
  panel.className='panel row wrap loaderStrip'
@@ -247,6 +247,7 @@ function shell(){
  }
  $('export').onclick=()=>run(exportProfile)
  $('import').onclick=()=>run(importProfile)
+ bindProfileMenu()
  $('profiles').onchange=e=>{if(busy){e.target.value=profile();return}run(async()=>{library().current=e.target.value;await save();shell()})}
  $('new').onclick=()=>run(async()=>{
  const n=(await ask('New profile','Choose a name for your new '+g.name+' profile.','Create profile',true)||'').trim();if(!n)return

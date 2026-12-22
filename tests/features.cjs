@@ -32,6 +32,17 @@ w.fetch=async(_,args)=>{
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
+ if(m.op==='profileAction'){
+  const state=structuredClone(saved),game=state[m.id]
+  assert.equal(m.profile,game.current)
+  if(m.action==='folder')return {ok:true,json:async()=>true}
+  if(m.action==='delete')assert(m.confirm)
+  else game.profiles[m.name]=game.profiles[m.profile]
+  if(m.action!=='duplicate')delete game.profiles[m.profile]
+  game.current=m.action==='delete'?Object.keys(game.profiles)[0]:m.name
+  saved=state
+  return {ok:true,json:async()=>({state})}
+ }
  if(m.op==='switchDeveloperVersion')return {ok:true,json:async()=>({legacy:true})}
  if(m.op==='developerMode')return {ok:true,json:async()=>true}
  if(m.op==='developerVersions')return {ok:true,json:async()=>[{tag:'v1.2.0',draft:true,beta:false,legacy:false,installable:true},{tag:'v1.1.1',draft:false,beta:true,legacy:false,installable:true},{tag:'v0.5.0',draft:false,beta:false,legacy:true,installable:true}]}
@@ -73,6 +84,33 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('#dismiss')
  await click('[data-op="get"]')
  assert.equal(downloads,1)
+ await click('#manageProfile')
+ assert($('[data-profile-action="delete"]').disabled)
+ w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}))
+ assert($('#profileChoices').hidden)
+ async function profileAction(action){
+  await click('#manageProfile')
+  await click('[data-profile-action="'+action+'"]')
+ }
+ async function confirmAction(){
+  $('#modal').returnValue='ok';$('#modal').close();await wait()
+ }
+ await profileAction('folder')
+ await profileAction('duplicate')
+ assert.equal($('#response').value,'Default copy')
+ await confirmAction()
+ assert.equal($('#profiles').value,'Default copy')
+ assert($('#list .installedButton'))
+ await profileAction('rename')
+ $('#response').value='Coop';await confirmAction()
+ assert.equal($('#profiles').value,'Coop')
+ await profileAction('delete')
+ $('#modal').close();await wait()
+ assert.equal($('#profiles').value,'Coop')
+ await profileAction('delete');await confirmAction()
+ assert.equal($('#profiles').value,'Default')
+ assert.equal($('#profiles').options.length,1)
+ console.log('Profile menu passed: folder, duplicate, rename, cancel, delete and last-profile protection')
  const installed=$('#list .installedButton')
  assert(installed.disabled)
  assert.equal(installed.textContent,'\u2713 Installed')
