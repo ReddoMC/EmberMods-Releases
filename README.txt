@@ -1,4 +1,4 @@
-WHAT'S NEW IN 1.1.0
+WHAT'S NEW IN 1.2.0
 - Choose flames above or under UI elements in Appearance.
 - Drag the title bar from a maximized window to restore and move it.
 - Click Reddo three times in App & updates to unlock developer mode.

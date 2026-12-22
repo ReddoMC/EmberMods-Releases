@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod catalog;
+mod nexus;
 mod loaders;
 mod logs;
 mod profiles;
@@ -483,6 +484,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let id = input["id"].as_u64().unwrap_or(0) as usize;
     let g = &games[id];
     ensure!(g.is_object(), "Unknown game");
+    if op.starts_with("nx") { ensure!(g["provider"]=="nexus","Not a Nexus game"); return nexus::api(root,op,&input); }
     if op == "openRequest" { return opening::next(root, games); }
     if op == "installed" { return Ok(steam::installed(games)); }
     if op == "activity" {
@@ -648,7 +650,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
             return Ok(value);
         }
     }
-    let config = profile.join("active").join(loaders::config(kind));
+    let config = if kind=="srml" { nexus::config()? } else {profile.join("active").join(loaders::config(kind))};
     fs::create_dir_all(&config)?;
     match op {
         "configs" => return Ok(json!(profiles::list(&config)?)),
@@ -676,6 +678,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 "Enter a local game folder like D:\\Games\\Valheim"
             );
             let dir = Path::new(folder);
+            if kind=="srml" && matches!(op,"launch"|"check"){ensure!(nexus::ready(dir),"Install SRML with the official installer first. See Set up SRML in Browse.");}
             if kind != "bepinex" && op == "remove" {
                 loaders::deploy(g, &profile, dir, None, false)?;
                 return Ok(json!(true));
@@ -891,7 +894,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.1.0 {origin}");
+        println!("EmberMods 1.2.0 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -921,7 +924,7 @@ fn start() -> Result<()> {
         })
         .with_navigation_handler(move |link| link == url)
         .with_new_window_req_handler(|link, _| {
-            if link.starts_with("https://thunderstore.io/") {
+            if link.starts_with("https://thunderstore.io/") || link.starts_with("https://www.nexusmods.com/") {
                 let _ = Command::new("explorer.exe").arg(link).spawn();
             }
             wry::NewWindowResponse::Deny
@@ -930,7 +933,7 @@ fn start() -> Result<()> {
         let script = if audio_test {
             "addEventListener('DOMContentLoaded',()=>{const a=new Audio('/sound.mp3');a.preload='auto';a.oncanplay=()=>window.ipc.postMessage('ready');a.onerror=()=>window.ipc.postMessage('audio-error');a.load()})"
         } else {
-            "setInterval(()=>{if(document.querySelectorAll('.tile').length===234)window.ipc.postMessage('ready')},200)"
+            "setInterval(()=>{if(document.querySelectorAll('.tile').length===235)window.ipc.postMessage('ready')},200)"
         };
         builder=builder.with_initialization_script(script).with_ipc_handler(move |msg| {
             if msg.body()=="ready" { println!("{}", if audio_test { "Bundled soundtrack decoded" } else { "Desktop library ready" }); std::process::exit(0); }
@@ -945,12 +948,43 @@ fn start() -> Result<()> {
     if !test {
         window.set_visible(true)
     }
-    events.run(move |event, _, flow| {
+    let mut popup:Option<(wry::WebView,tao::window::Window)>=None;
+    let bridge=events.create_proxy();
+    events.run(move |event, target, flow| {
         let _keep_alive = (&view, &window, &context, &instance);
         *flow = ControlFlow::Wait;
         if let Event::UserEvent(ref action) = event {
             use tao::window::ResizeDirection::*;
             match action.as_str() {
+                request if request.starts_with("nxOpen:") => {
+                    let result=(||->Result<_>{
+                        let (m,f)=request[7..].split_once(':').context("Missing file")?;
+                        let (m,f)=(m.parse::<u64>()?,f.parse::<u64>()?);
+                        let dialog=WindowBuilder::new().with_title("Nexus Mods - Confirm download")
+                            .with_inner_size(LogicalSize::new(860.,680.)).build(target)?;
+                        let nav=bridge.clone();
+                        let new=bridge.clone();
+                        let web=wry::WebViewBuilder::new_with_web_context(&mut context)
+                            .with_url(format!("https://www.nexusmods.com/slimerancher/mods/{m}?tab=files&file_id={f}&nmm=1"))
+                            .with_navigation_handler(move |uri|{
+                                if uri.starts_with("nxm://"){let _=nav.send_event(uri);return false}
+                                uri.starts_with("https://")
+                            })
+                            .with_new_window_req_handler(move |uri,_|{
+                                if uri.starts_with("nxm://"){let _=new.send_event(uri);}
+                                wry::NewWindowResponse::Deny
+                            }).build(&dialog)?;
+                        Ok((web,dialog))
+                    })();
+                    popup=result.ok();
+                    if popup.is_none(){let _=view.evaluate_script("window.nxResult?.('')");}
+                }
+                uri if uri.starts_with("nxm://") && popup.is_some() => {
+                    if let Ok(value)=serde_json::to_string(uri){
+                        let _=view.evaluate_script(&format!("window.nxResult?.({value})"));
+                    }
+                }
+                "nxClose" => {popup=None;}
                 "show" => { window.set_visible(true); window.set_minimized(false); },
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
@@ -976,11 +1010,13 @@ fn start() -> Result<()> {
             }
         }
         if let Event::WindowEvent {
+            window_id,
             event: WindowEvent::CloseRequested,
             ..
         } = event
         {
-            *flow = ControlFlow::Exit;
+            if window_id==window.id(){ *flow=ControlFlow::Exit; }
+            else if popup.as_ref().is_some_and(|(_,w)|w.id()==window_id){popup=None; let _=view.evaluate_script("window.nxResult?.(\x27\x27)");}
         }
     })
 }
@@ -1100,11 +1136,11 @@ mod tests {
         let games: V = serde_json::from_str(GAMES).unwrap();
         for (i, g) in games.as_array().unwrap().iter().enumerate() {
             assert_eq!(g["id"], i);
-            assert!(s(&g["url"]).starts_with("https://thunderstore.io/"));
+            assert!(s(&g["url"]).starts_with("https://thunderstore.io/") || g["provider"]=="nexus" && g["steam"]=="433340");
             assert!(g["exe"].is_array())
         }
     }
-    fn fixture(name: &str) -> Vec<u8> {
+    pub(super) fn fixture(name: &str) -> Vec<u8> {
         let mut w = zip::ZipWriter::new(Cursor::new(vec![]));
         w.start_file(name, zip::write::SimpleFileOptions::default())
             .unwrap();

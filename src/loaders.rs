@@ -215,6 +215,7 @@ fn unpack(g: &V, key: &str, data: Vec<u8>, stage: &Path) -> Result<()> {
 
 pub fn prepare(g: &V, profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
     let kind = s(&g["loader"]);
+    if kind == "srml" { return nexus::prepare(profile,cache,mods); }
     let stage = profile.join("staging");
     let active = profile.join("active");
     let old = profile.join("previous");
@@ -353,6 +354,7 @@ pub fn arguments(kind: &str, active: &Path, cmd: &mut Command, modded: bool) -> 
         "lovely" => {
             cmd.arg("--mod-dir").arg(path("mods"));
         }
+        "srml" => {},
         "none" => {
             cmd.arg("--mods-path").arg(path("mods"));
         }
@@ -435,7 +437,7 @@ fn runtime_files(g: &V, active: &Path) -> Result<Files> {
         let name = e.file_name();
         let lower = name.to_string_lossy().to_lowercase();
         if e.file_type()?.is_dir() {
-            if (kind == "godotml" && lower == "addons")
+            if (kind == "srml" && lower == "srml") || (kind == "godotml" && lower == "addons")
                 || (kind == "northstar" && !matches!(lower.as_str(), "r2northstar" | "mods"))
             {
                 walk(active, Path::new(&name), &mut result)?
