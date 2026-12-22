@@ -1,9 +1,15 @@
-Ember Mods 1.0.3 | Windows x64 desktop preview
+Ember Mods 1.0.4 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 1.0.4
+- Softer Subtle and Vivid flames with narrower, lower-opacity inward fades.
+- The main scrollbar track is transparent so the flame remains visible beneath
+  it; the thumb stays visible and usable above the glow.
+- Flame color settings are shown only while the flame effect is enabled.
 
 Changes in 1.0.3
 - Removes experimental custom app icon generation and its settings. The standard
