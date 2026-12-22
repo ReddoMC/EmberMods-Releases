@@ -6,6 +6,10 @@ on:
         description: Three-part version whose validated build needs uploading
         required: true
         type: string
+      diagnostic_runs:
+        description: Optional comma-separated failed run IDs to summarize
+        required: false
+        type: string
       build_run:
         description: Windows validation run containing the build artifact
         required: true
@@ -21,6 +25,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Summarize earlier publication errors
+        if: inputs.diagnostic_runs != ''
+        shell: pwsh
+        env:
+          RUNS: ${{ inputs.diagnostic_runs }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ($env:RUNS -notmatch '^\d+(,\d+){0,3}$') { throw 'Invalid diagnostic run IDs' }
+          foreach ($id in $env:RUNS.Split(',')) {
+            $lines=gh run view $id --log-failed 2>&1 | Select-Object -Last 16
+            foreach ($line in $lines) {
+              $message=([string]$line).Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+              Write-Output "::notice::$message"
+            }
+          }
       - name: Recover the original validated MSI without rebuilding
         shell: pwsh
         env:
