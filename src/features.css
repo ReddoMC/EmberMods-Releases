@@ -325,3 +325,14 @@ body[data-flame-layer=above] #chrome::before,body[data-flame-layer=above] #chrom
 @supports(mask-composite:exclude){
  body[data-flame-layer=above]:not([data-glow=off]) dialog[open]::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:var(--glow-opacity);background:radial-gradient(circle 180px at var(--pointer-x,-500px) var(--pointer-y,-500px),var(--frame-core,#fff5ce),transparent 80%),var(--frame-spectrum,var(--ember-spectrum)) 0 50% / 200% 100%;mask:var(--frame-mask);mask-composite:add}
 }
+
+.profileActions{position:relative}
+.profileBar #manageProfile{font-size:21px;line-height:20px;letter-spacing:1px;padding:8px 11px}
+#manageProfile[aria-expanded=true]{border-color:var(--accent);color:var(--tint)}
+#profileChoices:not([hidden]){display:grid}
+#profileChoices{position:absolute;top:calc(100% + 6px);left:0;z-index:15;width:215px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:0 12px 35px #0009}
+#profileChoices.above{top:auto;bottom:calc(100% + 6px)}
+#profileChoices button{display:flex;align-items:center;gap:11px;background:transparent;text-align:left;border:none;padding:10px 12px;border-radius:8px;font-size:13px}
+#profileChoices button:enabled:is(:hover,:focus-visible){background:var(--raised)}
+#profileChoices svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#profileChoices [data-profile-action=delete]{color:#ff7781;border-top:1px solid var(--line);margin-top:4px}

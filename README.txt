@@ -8,6 +8,8 @@ WHAT'S NEW IN 1.1.0
 
 Ember Mods 1.1.0 | Windows x64 desktop preview
 
+Use the three-dot button beside a game profile to rename, duplicate, open its folder or delete it. Copies include mod versions, disabled states and configs. Keep at least one profile per game.
+
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.

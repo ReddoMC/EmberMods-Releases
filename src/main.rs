@@ -3,6 +3,7 @@ mod catalog;
 mod loaders;
 mod logs;
 mod profiles;
+mod profile_actions;
 mod r2;
 mod steam;
 mod update;
@@ -618,6 +619,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         activity::enabled(input["state"]["preferences"]["tracking"] != "off");
         return Ok(json!(true));
     }
+    if op == "profileAction" { return profile_actions::manage(root,g,&input); }
     if op == "importPlan" { return profiles::plan(root, g, &input); }
     if op == "commitImport" {
         if input["existing"] == true {

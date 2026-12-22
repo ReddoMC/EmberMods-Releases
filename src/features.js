@@ -665,3 +665,71 @@ async function switchDeveloperVersion(){
  try{await api('switchDeveloperVersion',{tag:release.tag,token:developerToken,confirmed:true});if(release.legacy){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent='Legacy '+release.tag+' opened separately. Your current app is still installed and running.'}else win('close')}
  catch(e){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent=e.message}
 }
+
+function profileMenu(){
+ const only=Object.keys(library().profiles).length===1
+ const icons={
+  rename:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4',
+  duplicate:'M9 9h11v12H9z M5 16H3V3h11v3',
+  folder:'M2 6h7l2 2h11v12H2z M2 6V4h7l2 2h9v2',
+  delete:'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7'
+ }
+ const options={rename:'Rename',duplicate:'Duplicate',folder:'Open profile folder',delete:'Delete'}
+ return '<div class="profileActions"><button id="manageProfile" aria-label="Manage profile" title="Manage profile" aria-controls="profileChoices" aria-expanded="false">⋯</button><div id="profileChoices" hidden>'+
+ Object.entries(options).map(([action,label])=>'<button data-profile-action="'+action+'"'+(only&&action==='delete'?' disabled title="Create another profile before deleting this one"':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[action]+'"/></svg>'+label+'</button>').join('')+'</div></div>'
+}
+function toggleProfiles(show){
+ const menu=$('profileChoices'),button=$('manageProfile')
+ if(!menu)return
+ menu.hidden=!show
+ button.setAttribute('aria-expanded',String(show))
+ if(show){
+  menu.classList.remove('above')
+  if(menu.getBoundingClientRect().bottom>window.innerHeight-12&&button.getBoundingClientRect().top>menu.offsetHeight+12)menu.classList.add('above')
+  menu.querySelector('button').focus({preventScroll:true})
+ }
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.profileActions'))toggleProfiles(false)})
+document.addEventListener('focusin',e=>{if(!e.target.closest('.profileActions'))toggleProfiles(false)})
+document.addEventListener('keydown',e=>{
+ if(!$('profileChoices')||$('profileChoices').hidden)return
+ if(e.key==='Escape'){toggleProfiles(false);$('manageProfile').focus();return}
+ if(!['ArrowDown','ArrowUp'].includes(e.key))return
+ e.preventDefault()
+ const buttons=[...$('profileChoices').querySelectorAll('button:enabled')]
+ buttons[(buttons.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus()
+})
+function bindProfileMenu(){
+ $('manageProfile').onclick=()=>{if(!busy)toggleProfiles($('profileChoices').hidden)}
+ $('profileChoices').onclick=e=>{
+  const button=e.target.closest('[data-profile-action]')
+  if(!button||button.disabled)return
+  toggleProfiles(false)
+  $('manageProfile').focus()
+  run(()=>manageProfile(button.dataset.profileAction))
+ }
+}
+async function manageProfile(action){
+ const old=profile()
+ if(action==='folder'){await api('profileAction',{action});return}
+ let name=''
+ if(action==='delete'){
+  if(!await ask('Delete “'+old+'”?','This permanently deletes this profile’s mod list, configs, backups and session logs. Other profiles and cached downloads stay on disk.','Delete profile'))return
+ }else{
+  const copy=action==='duplicate'
+  const prompt=ask(copy?'Duplicate profile':'Rename profile',copy?'Copy all mods, versions, disabled states and configuration files from “'+old+'”.':'Enter a new name for “'+old+'”.',copy?'Duplicate':'Rename',true)
+  $('response').value=copy?old.slice(0,35).trimEnd()+' copy':old
+  $('response').select()
+  const result=await prompt
+  if(result===false)return
+  name=result.trim()
+  if(!copy&&name===old)return
+  if(!/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(name)||/^(con|nul|prn|aux|com[0-9]|lpt[0-9])$/i.test(name))throw Error('Use 1–40 letters, numbers, spaces, underscores or hyphens. Start with a letter or number.')
+  if(Object.keys(library().profiles).some(k=>(copy||k!==old)&&k.toLowerCase()===name.toLowerCase()))throw Error('That profile name is already in use.')
+ }
+ if(!await ready())return
+ const result=await api('profileAction',{action,name,expectedMods:mods(),confirm:action==='delete'})
+ state=result.state
+ shell()
+ note(result.warning||(action==='delete'?'Deleted '+old+' · Switched to '+profile():action==='rename'?'Renamed to '+profile():'Created '+profile()),!!result.warning)
+}
