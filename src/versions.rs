@@ -40,9 +40,12 @@ pub fn set_enabled(root: &Path, enabled: bool) -> Result<V> {
     save(&path, &serde_json::to_vec_pretty(&data)?)?;
     Ok(json!(true))
 }
+fn valid_token(token: &str) -> bool {
+    token.len()<=16384 && token.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b))
+}
 // Credentials use stdin rather than command-line arguments and are never saved.
 fn request(route: &str, token: &str, destination: Option<&Path>) -> Result<Vec<u8>> {
-    ensure!(token.len() <= 512 && token.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)), "Invalid GitHub token");
+    ensure!(valid_token(token), "Invalid GitHub token");
     let mut cmd = update::curl()?;
     cmd.args(["--max-time", if destination.is_some() { "180" } else { "30" }, "--max-filesize", if destination.is_some() { "268435456" } else { "8388608" }, "-H", "User-Agent: EmberMods-version-switcher", "-H", "X-GitHub-Api-Version: 2022-11-28", "-H", if destination.is_some() { "Accept: application/octet-stream" } else { "Accept: application/vnd.github+json" }]);
     if !token.is_empty() { cmd.args(["--header", "@-"]).stdin(Stdio::piped()); }
@@ -152,6 +155,11 @@ mod tests {
         assert!(extract_legacy(archive("EmberMods.exe"),&root).is_ok());
         assert_eq!(fs::read(root.join("EmberMods.exe"))?,b"MZexample");
         fs::remove_dir_all(root)?;Ok(())
+    }
+    #[test] fn accepts_bearer_formats_without_header_injection() {
+        assert!(valid_token("ghp_example"));assert!(valid_token(&format!("ghs_{}.payload.signature","a".repeat(900))));
+        assert!(valid_token("abc+/~.def=="));assert!(valid_token(""));
+        assert!(!valid_token("x\r\nInjected: yes"));assert!(!valid_token("x y"));assert!(!valid_token(&"a".repeat(16385)));
     }
     #[test] fn release_labels_and_asset_selection() {
         assert!(legacy("v0.5.0"));assert!(!legacy("v0.6.0"));assert!(!legacy("v0.6.1"));assert!(!legacy("v1.1.0-beta.2"));

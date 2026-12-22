@@ -162,3 +162,13 @@ jobs:
           gh release upload $tag $msi.FullName $sums
           if ($LASTEXITCODE) { throw 'Draft release asset upload failed' }
           Write-Output "::notice::Staged $tag MSI SHA256: $hash"
+
+      - name: Verify native draft access and separate legacy launch
+        if: startsWith(github.ref, 'refs/heads/release/v') && (github.event_name != 'workflow_dispatch' || inputs.run_checks)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $version=(Get-Content Cargo.toml | Select-String '^version\s*=\s*"([^"]+)"').Matches.Groups[1].Value
+          ./tests/developer-api.ps1 -Executable (Get-Item "builds/v$version/EmberMods.exe").FullName -Version $version
