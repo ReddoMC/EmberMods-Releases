@@ -1083,7 +1083,7 @@ fn serve(server: tiny_http::Server, origin: String, root: PathBuf) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn scratch() -> PathBuf {
+    pub(super) fn scratch() -> PathBuf {
         let dir = env::temp_dir().join(format!(
             "ember-test-{}-{}",
             std::process::id(),

@@ -14,8 +14,8 @@ Starting with 0.6.0, Ember Mods checks GitHub Releases on startup and every six 
 
 In **Settings → App & updates**, click **Reddo** three times. The same page then
 shows **Disable Developer Mode** and a version chooser. Stable releases are
-unlabelled; GitHub prereleases show **[BETA]**, drafts show **[DEV]**, and versions
-before 0.6.1 show **[LEGACY]**. Drafts require your own GitHub token with repository
+unlabelled; GitHub prereleases show **[BETA]**, drafts show **[DEV]**, and only versions
+0.1.0 through 0.5.0 show **[LEGACY]**. Drafts require your own GitHub token with repository
 Contents read permission and a collaborator account allowed to view drafts. The
 token stays in memory for the session, is never saved, and is cleared on disable.
 Public releases work without a token, subject to GitHub API rate limits.
@@ -23,9 +23,11 @@ Public releases work without a token, subject to GitHub API rate limits.
 Switching verifies the installer against GitHub's SHA256 digest, backs up
 `library.json` and `playtime.json` under `%LOCALAPPDATA%\EmberMods\Updates`, then
 replaces the installed MSI. Profiles and downloaded mods remain on disk. Older
-versions may not understand newer settings; legacy versions may have no updater.
-Keep a current installer to return from those builds. Releases without a single
-checksummed Windows MSI are listed but cannot be installed by the chooser.
+versions may not understand newer settings. Version 0.6.0 and newer replace the
+installed version. The five legacy builds instead open separately from a verified
+portable ZIP, leave the current app installed and running, and use isolated local
+data under `%LOCALAPPDATA%\EmberMods\Legacy`. They do not have an in-app updater.
+Releases need a checksummed Windows MSI (or portable ZIP for legacy builds).
 
 To distribute a beta, mark its GitHub release as a prerelease; to keep a build
 private, leave it as a draft. Normal updater notifications use only the latest

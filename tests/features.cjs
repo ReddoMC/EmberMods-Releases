@@ -32,6 +32,7 @@ w.fetch=async(_,args)=>{
  if(m.op==='export')exported=m
  if(m.op==='download')downloads++
  if(m.op==='save')saved=m.state
+ if(m.op==='switchDeveloperVersion')return {ok:true,json:async()=>({legacy:true})}
  if(m.op==='developerMode')return {ok:true,json:async()=>true}
  if(m.op==='developerVersions')return {ok:true,json:async()=>[{tag:'v1.2.0',draft:true,beta:false,legacy:false,installable:true},{tag:'v1.1.1',draft:false,beta:true,legacy:false,installable:true},{tag:'v0.5.0',draft:false,beta:false,legacy:true,installable:true}]}
  const result={installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.emberpack',previewImport:importFixture,browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
@@ -175,8 +176,14 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('#developerUnlock');assert.equal($('#developerPanel').hidden,false)
  assert($('#developerVersion').textContent.includes('[DEV]'));assert($('#developerVersion').textContent.includes('[BETA]'));assert($('#developerVersion').textContent.includes('[LEGACY]'))
  $('#developerVersion').value='v0.5.0';$('#developerVersion').dispatchEvent(new w.Event('change'))
- assert($('#developerStatus').textContent.includes('may have no updater'))
+ assert($('#developerStatus').textContent.includes('opens separately'))
  assert.equal($('#switchDeveloperVersion').disabled,false)
+ assert.equal($('#switchDeveloperVersion').textContent,'Open legacy build')
+ const closedBefore=windowMessages.filter(m=>m==='close').length
+ await click('#switchDeveloperVersion');assert($('#modalText').textContent.includes('stays open and unchanged'))
+ $('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal(windowMessages.filter(m=>m==='close').length,closedBefore)
+ assert($('#developerStatus').textContent.includes('opened separately'))
  $('#developerToken').value='github_pat_example';$('#developerToken').dispatchEvent(new w.Event('input'))
  assert.equal($('#switchDeveloperVersion').disabled,true)
  await click('#disableDeveloper');assert($('#developerPanel').hidden);assert.equal($('#developerToken').value,'')

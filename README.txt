@@ -3,7 +3,7 @@ WHAT'S NEW IN 1.1.0
 - Drag the title bar from a maximized window to restore and move it.
 - Click Reddo three times in App & updates to unlock developer mode.
 - Switch versions, including public betas and private drafts with your GitHub token.
-- Versions older than 0.6.1 show LEGACY; these may need a newer installer to return.
+- Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
 - Version switching preserves profiles and backs up library/playtime settings.
 
 Ember Mods 1.1.0 | Windows x64 desktop preview

@@ -16,13 +16,13 @@ fn numeric(tag: &str) -> Option<[u32;3]> {
     let nums = [parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?];
     parts.next().is_none().then_some(nums)
 }
-fn legacy(tag: &str) -> bool { numeric(tag).is_some_and(|v| v < [0,6,1]) }
+fn legacy(tag: &str) -> bool { matches!(numeric(tag),Some([0,1..=5,0])) }
 fn checksum(asset: &Asset) -> Option<&str> {
     let hash = asset.digest.as_deref()?.strip_prefix("sha256:")?;
     (hash.len()==64 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hash)
 }
 fn installer(release: &Release) -> Option<&Asset> {
-    let mut assets = release.assets.iter().filter(|a| a.name.to_ascii_lowercase().ends_with(".msi") && checksum(a).is_some());
+    let mut assets = release.assets.iter().filter(|a| a.name.to_ascii_lowercase().ends_with(if legacy(&release.tag_name) { ".zip" } else { ".msi" }) && checksum(a).is_some());
     let first = assets.next()?;
     assets.next().is_none().then_some(first)
 }
@@ -73,6 +73,7 @@ pub fn install(root: &Path, tag: &str, token: &str) -> Result<V> {
     let available = releases(token)?;
     let release = available.iter().find(|r| r.tag_name == tag).context("Release is no longer available. Refresh versions and check your draft access.")?;
     ensure!(release.tag_name == tag, "Release changed. Refresh versions.");
+    if legacy(tag) { return launch_legacy(root, release, token); }
     let asset = installer(release).context("This release needs one Windows MSI installer with a GitHub SHA256 digest")?;
     let parent = root.join("Updates"); fs::create_dir_all(&parent)?;
     let dir = parent.join(format!("switch-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()));
@@ -104,11 +105,56 @@ pub fn install(root: &Path, tag: &str, token: &str) -> Result<V> {
         .creation_flags(0x08000000).args(["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File"]).arg(script).spawn().context("Could not start version switch")?;
     Ok(json!(true))
 }
+fn launch_legacy(root: &Path, release: &Release, token: &str) -> Result<V> {
+    let asset = installer(release).context("This legacy build needs one portable ZIP with a GitHub checksum")?;
+    let base = root.join("Legacy").join(&release.tag_name);
+    fs::create_dir_all(&base)?;
+    let dir = base.join(format!("app-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()));
+    fs::create_dir(&dir)?;
+    let archive = dir.join("download.zip");
+    request(&format!("releases/assets/{}",asset.id),token,Some(&archive))?;
+    let bytes = fs::read(&archive)?;
+    ensure!(format!("{:x}",Sha256::digest(&bytes)).eq_ignore_ascii_case(checksum(asset).unwrap()), "Legacy archive checksum mismatch. Nothing was run.");
+    extract_legacy(bytes,&dir)?;
+    let data = base.join("Data");fs::create_dir_all(&data)?;
+    Command::new(dir.join("EmberMods.exe")).current_dir(&dir).env("LOCALAPPDATA",&data).spawn().context("Could not open the legacy app")?;
+    let _ = fs::remove_file(archive);
+    Ok(json!({"legacy":true}))
+}
+fn extract_legacy(bytes: Vec<u8>, dir: &Path) -> Result<()> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
+    ensure!(zip.len()<=20,"Too many files in legacy archive");
+    let mut total=0;
+    for i in 0..zip.len() {
+        let mut file=zip.by_index(i)?;
+        ensure!(["EmberMods.exe","WebView2Loader.dll","README.txt","LICENSE-catalog.txt","Poppins-LICENSE.txt"].contains(&file.name()), "Unexpected legacy archive file");
+        ensure!(file.size()<=(128<<20)-total,"Legacy archive is too large");total+=file.size();
+        ensure!(file.unix_mode().is_none_or(|m| m & 0o170000 != 0o120000),"Legacy archive contains a symlink");
+        let mut out=fs::OpenOptions::new().write(true).create_new(true).open(dir.join(file.name()))?;
+        std::io::copy(&mut file,&mut out)?;
+    }
+    let mut exe=fs::File::open(dir.join("EmberMods.exe")).context("Legacy executable is missing")?;
+    let mut magic=[0;2];exe.read_exact(&mut magic)?;ensure!(&magic==b"MZ","Legacy executable is invalid");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn legacy_zip_cannot_write_outside_its_directory() -> Result<()> {
+        let root = super::super::tests::scratch();
+        let archive = |name: &str| -> Vec<u8> {
+            let mut writer=zip::ZipWriter::new(Cursor::new(Vec::new()));
+            writer.start_file(name,zip::write::SimpleFileOptions::default()).unwrap();
+            writer.write_all(b"MZexample").unwrap();writer.finish().unwrap().into_inner()
+        };
+        assert!(extract_legacy(archive("../escape.exe"),&root).is_err());
+        assert!(extract_legacy(archive("EmberMods.exe"),&root).is_ok());
+        assert_eq!(fs::read(root.join("EmberMods.exe"))?,b"MZexample");
+        fs::remove_dir_all(root)?;Ok(())
+    }
     #[test] fn release_labels_and_asset_selection() {
-        assert!(legacy("v0.6.0"));assert!(!legacy("v0.6.1"));assert!(!legacy("v1.1.0-beta.2"));
+        assert!(legacy("v0.5.0"));assert!(!legacy("v0.6.0"));assert!(!legacy("v0.6.1"));assert!(!legacy("v1.1.0-beta.2"));
         assert!(valid_tag("v1.2.0-beta.1"));assert!(!valid_tag("../bad"));assert!(!valid_tag("x?token=foo"));
         let mut r: Release=serde_json::from_value(json!({"tag_name":"v1.1.0-beta.1","draft":true,"prerelease":true,"assets":[{"id":1,"name":"EmberMods.msi","digest":format!("sha256:{}","a".repeat(64))}]})).unwrap();
         assert_eq!(installer(&r).unwrap().id,1);
