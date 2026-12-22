@@ -5,8 +5,13 @@ on:
       version:
         description: Published version with a signed manifest in release-manifests
         required: true
-        default: '1.0.4'
+        default: '1.1.0'
         type: string
+      channel:
+        description: Stable updates, public beta, or private draft
+        type: choice
+        default: stable
+        options: [stable, beta, draft]
 permissions:
   contents: write
 concurrency:
@@ -27,6 +32,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
@@ -38,10 +44,11 @@ jobs:
           node -e 'if(require("./release-manifests/"+process.env.VERSION+".json").version!==process.env.VERSION)throw Error("Manifest version mismatch")'
           gh release download "v$VERSION" --pattern "EmberMods-Setup-$VERSION-x64.msi" --dir "$folder"
           node tests/release.cjs "$folder"
-      - name: Upload, verify and enable automatic updates
+      - name: Upload, verify and publish to the selected channel
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
@@ -54,5 +61,10 @@ jobs:
           mkdir -p "$folder/published"
           gh release download "v$VERSION" --pattern update.json --dir "$folder/published"
           cmp "$folder/update.json" "$folder/published/update.json"
-          gh release edit "v$VERSION" --draft=false --latest
-          echo "::notice::Verified signed update published for v$VERSION"
+          case "$CHANNEL" in
+            stable) gh release edit "v$VERSION" --draft=false --prerelease=false --latest ;;
+            beta) gh release edit "v$VERSION" --draft=false --prerelease=true --latest=false ;;
+            draft) gh release edit "v$VERSION" --draft=true --latest=false ;;
+            *) echo "Unknown release channel" >&2; exit 1 ;;
+          esac
+          echo "::notice::Verified signed $CHANNEL update prepared for v$VERSION"

@@ -43,7 +43,7 @@ impl Release {
         format!("EmberMods-Setup-{}-x64.msi", self.version)
     }
 }
-fn curl() -> Result<Command> {
+pub(super) fn curl() -> Result<Command> {
     let mut cmd = Command::new(PathBuf::from(env::var("SystemRoot")?).join("System32/curl.exe"));
     cmd.creation_flags(0x08000000).args([
         "-q",

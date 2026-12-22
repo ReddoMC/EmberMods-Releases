@@ -1,0 +1,34 @@
+{
+  "v0.1.0": {
+    "EmberMods.exe": "a0d3c7cda900b7dc6e9b412afef15a2152d0bca808445d2170e66f01ecd3c945",
+    "LICENSE-catalog.txt": "ab4643c18a58edee5b0beac8278517f6475b2956d5999b40e3176297b9a0ce18",
+    "README.txt": "e3a86515fc11182c960c732df44e55706a0fb67fe2deacffeb5f2c95f9f08570"
+  },
+  "v0.2.0": {
+    "EmberMods.exe": "c56901758227042c88b4763de380c874f753cd8b101cb9327ccb32902e608842",
+    "LICENSE-catalog.txt": "ab4643c18a58edee5b0beac8278517f6475b2956d5999b40e3176297b9a0ce18",
+    "README.txt": "edd4a67681ba11d2f268305b7887414db6b1a315984a9faad4521025ab1d172c",
+    "WebView2Loader.dll": "8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c"
+  },
+  "v0.3.0": {
+    "EmberMods.exe": "fbb7382a6d002ddd472e5fdf38df5cf5c11ae408554f5987341ef5025a41cad9",
+    "LICENSE-catalog.txt": "ab4643c18a58edee5b0beac8278517f6475b2956d5999b40e3176297b9a0ce18",
+    "README.txt": "8178f6a210973ca71865cf40a41196ed4759016005e389233ad0c25218155482",
+    "WebView2Loader.dll": "8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c"
+  },
+  "v0.4.0": {
+    "EmberMods.exe": "57389513a2d58f01e7406be684a9b11c7761835b77bb59807a2c0332e5240f4d",
+    "LICENSE-catalog.txt": "ab4643c18a58edee5b0beac8278517f6475b2956d5999b40e3176297b9a0ce18",
+    "README.txt": "4d5d333ff5297995f22a3c49714a112608ffb508357cab773efae4de8cbf88df",
+    "WebView2Loader.dll": "8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c"
+  },
+  "v0.5.0": {
+    "EmberMods-Setup-0.5.0-x64.msi": "8391e7d31c0a02a150b43b791c36e2b99228ca64e2f68f9eeac5bf9cb60fb66b",
+    "EmberMods-v0.5.0-Windows-x64.zip": "3edf9107fd7570eb980e620fb941ab1bd655914a2c885dde2d87db170be38e81",
+    "EmberMods.exe": "71a731c7cc36785cd5ba29265a8af7fa956258cd97f1d1025619d0635f63c58a",
+    "LICENSE-catalog.txt": "ab4643c18a58edee5b0beac8278517f6475b2956d5999b40e3176297b9a0ce18",
+    "Poppins-LICENSE.txt": "6be04893d770899a015649c7aa3b582f871b272f8747a92b78b17c3e5c8b2573",
+    "README.txt": "4d60d3c5efa0730612311989b51a476028866682f61edf4e71e57ba4d98b267c",
+    "WebView2Loader.dll": "8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c"
+  }
+}
