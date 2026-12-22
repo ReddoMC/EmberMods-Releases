@@ -260,7 +260,7 @@ article.reddoGlow .modTitle+small{color:#ffac82;font-weight:600}
   mask-composite:exclude
  }
  @media(prefers-reduced-motion:no-preference){
-  .reddoGlow::before, body:not([data-glow=off]) #borderGlow::before{animation:emberSweep 4.5s linear infinite}
+  .reddoGlow::before, body:not([data-glow=off]) #borderGlow::before, body:not([data-glow=off]) #chrome::before{animation:emberSweep 4.5s linear infinite}
  }
 }
 @keyframes emberSweep{to{background-position:100% 50%}}
@@ -285,18 +285,25 @@ article.reddoGlow .modTitle+small{color:#ffac82;font-weight:600}
 #startup progress::-webkit-progress-bar{background:#ffffff18}#startup progress::-webkit-progress-value{background:var(--accent);transition:width .2s}
 /* Keep scrolling inside the app so the fixed glow also covers scrollbar edges. */
 html,body{height:100%;overflow:hidden}
-#appViewport{position:fixed;inset:0;overflow:auto;overscroll-behavior:none;outline:none}
-#borderGlow{position:fixed;inset:0;z-index:40;pointer-events:none;border:1px solid var(--frame-red,#ff214a);border-radius:0;opacity:0;transition:opacity .2s;--glow-depth:26px;--edge-fade:#000 0px,#000 1px,#0009 20%,#0003 55%,transparent 100%;--frame-mask:linear-gradient(to right,var(--edge-fade)) left / var(--glow-depth) 100% no-repeat,linear-gradient(to left,var(--edge-fade)) right / var(--glow-depth) 100% no-repeat,linear-gradient(to bottom,var(--edge-fade)) top / 100% var(--glow-depth) no-repeat,linear-gradient(to top,var(--edge-fade)) bottom / 100% var(--glow-depth) no-repeat}
+body{isolation:isolate;--chrome-height:66px;--glow-depth:42px;--edge-fade:#000 0px,#000 1px,#000c 20%,#0005 55%,transparent 100%;--frame-mask:linear-gradient(to right,var(--edge-fade)) left / var(--glow-depth) 100% no-repeat,linear-gradient(to left,var(--edge-fade)) right / var(--glow-depth) 100% no-repeat,linear-gradient(to bottom,var(--edge-fade)) top / 100% var(--glow-depth) no-repeat,linear-gradient(to top,var(--edge-fade)) bottom / 100% var(--glow-depth) no-repeat}
+body[data-glow=vivid]{--glow-depth:76px}
+#appViewport{position:fixed;inset:0;z-index:1;overflow:auto;overscroll-behavior:none;outline:none}
+#borderGlow{position:fixed;inset:0;z-index:0;pointer-events:none;border:1px solid var(--frame-red,#ff214a);border-radius:0;opacity:0;transition:opacity .2s}
+#chrome{height:var(--chrome-height)}
 body[data-glow=subtle] #borderGlow,body[data-glow=vivid] #borderGlow{opacity:1}
-body[data-glow=vivid] #borderGlow{--glow-depth:46px}
 @supports (mask-composite:exclude){
  #borderGlow{border:0}
- #borderGlow::before,#borderGlow::after{content:"";position:absolute;inset:0;border-radius:0;padding:0;pointer-events:none;mask:var(--frame-mask);mask-composite:add}
- #borderGlow::before{background:var(--frame-spectrum,var(--ember-spectrum)) 0 50% / 200% 100%}
- #borderGlow::after{background:radial-gradient(circle 180px at var(--pointer-x,-500px) var(--pointer-y,-500px),var(--frame-core,#fff5ce),var(--frame-orange,#ff5827) 25%,color-mix(in srgb,var(--frame-red,#ff214a) 50%,transparent) 55%,transparent 100%)}
+ #borderGlow::before,#borderGlow::after,#chrome::before,#chrome::after{content:"";position:absolute;inset:0;border-radius:0;padding:0;pointer-events:none;mask:var(--frame-mask);mask-composite:add}
+ #borderGlow::before,#chrome::before{background:var(--frame-spectrum,var(--ember-spectrum)) 0 50% / 200% 100%}
+ #borderGlow::after,#chrome::after{background:radial-gradient(circle 180px at var(--pointer-x,-500px) var(--pointer-y,-500px),var(--frame-core,#fff5ce),var(--frame-orange,#ff5827) 25%,color-mix(in srgb,var(--frame-red,#ff214a) 50%,transparent) 55%,transparent 100%)}
 }
-body.still #borderGlow::after{display:none}
-@media(prefers-reduced-motion:reduce){#borderGlow::after{display:none}}
+/* The sticky header keeps its opaque background while its glow is painted
+   between that background and its text/buttons. Fixed coordinates align it
+   with the main frame; clipping prevents it from covering page content. */
+#chrome::before,#chrome::after{position:fixed;z-index:-1;clip-path:inset(0 0 calc(100% - var(--chrome-height)) 0)}
+body[data-glow=off] #chrome::before,body[data-glow=off] #chrome::after{display:none}
+body.still #borderGlow::after,body.still #chrome::after{display:none}
+@media(prefers-reduced-motion:reduce){#borderGlow::after,#chrome::after{display:none}}
 #options .flameControls{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:680px){#options .flameControls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .modVersion{color:#aaaaba;white-space:nowrap;font-size:12px}.disabledTag{display:inline-block;border:1px solid #d5a54980;color:#ffdc95;background:#72501645;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;margin-left:9px}

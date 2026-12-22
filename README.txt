@@ -1,9 +1,20 @@
-Ember Mods 1.0.2 | Windows x64 desktop preview
+Ember Mods 1.0.3 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game
 Settings tab. Use the title bar Settings button for library and layout preferences.
 Previous profiles and cached packages remain under %LOCALAPPDATA%\EmberMods.
+
+Changes in 1.0.3
+- Removes experimental custom app icon generation and its settings. The standard
+  bundled Windows icon is used; in-app logo accent coloring is preserved.
+- All theme presets now set matching flame palettes as well as interface colors.
+  Ember keeps the original spectrum; Iris, Lagoon, Grove and Copper have their
+  own violet/pink, blue/cyan, green/lime and orange/gold flames.
+- Flames paint above the background and below interface text and controls,
+  including in the sticky header. Scrolling content stays behind an opaque header.
+- Subtle and Vivid have stronger, wider inward fades. The full-edge coverage,
+  shimmer, pointer highlight and custom flame color controls are preserved.
 
 Changes in 1.0.2
 - The flame glow reaches all four interface edges, including the scrollbar side,
