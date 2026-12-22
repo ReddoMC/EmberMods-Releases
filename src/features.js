@@ -21,14 +21,14 @@ function selectedFiles(){return [...document.querySelectorAll('.cfgCheck:checked
 async function exportProfile(){
  const files=await api('configs')
  openSheet('Share '+profile(),g.name+' / Export',
- '<div class="formats"><button data-format="emberpack" class="selected"><strong>Ember Mods</strong><small>Local .emberpack</small></button><button data-format="r2z"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
+ '<div class="formats"><button data-format="emberpack" class="selected"><strong>Ember Mods</strong><small>Local .emberpack</small></button><button data-format="r2z"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>'+provider(g)+'</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
  '<button id="exportNow" class="primary">Save .r2z file</button>')
  fileSelection()
  let format='emberpack'
  function select(next){
   format=next
   document.querySelectorAll('[data-format]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.format===format))
-  $('method').textContent=format==='code'?'This uploads the package list and selected configs to Thunderstore. Anyone with the code can download them. Remove sensitive files first.':format==='r2z'?'Send this file to a friend. In r2modman, select the same game and import a local profile.':'Create a local ZIP for another Ember Mods user. No data will be uploaded.'
+  $('method').textContent=format==='code'?'This uploads the package list and selected configs to the selected service. Anyone with the code can download them. Remove sensitive files first.':format==='r2z'?'Send this file to a friend. In r2modman, select the same game and import a local profile.':'Create a local ZIP for another Ember Mods user. No data will be uploaded.'
   $('exportNow').textContent=format==='code'?'Upload and create code':format==='r2z'?'Save .r2z file':'Save .emberpack'
  }
  document.querySelectorAll('[data-format]').forEach(btn=>btn.onclick=()=>{if(!busy)select(btn.dataset.format)})
@@ -54,7 +54,7 @@ async function importProfile(){
  $('resolveCode').onclick=submitSheet(async()=>{
   const code=$('codeInput').value.trim()
   if(!/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(code))throw Error('Enter a complete profile code.')
-  $('sheetStatus').textContent='Retrieving profile from Thunderstore…'
+  $('sheetStatus').textContent='Retrieving shared profile…'
   await reviewImport(code)
  })
  $('codeInput').onkeydown=e=>{if(e.key==='Enter')$('resolveCode').click()}
@@ -391,6 +391,7 @@ function steamArtwork(x){
 function banner(x){
  if(prefs().art==='plain')return ''
  const url=prefs().art==='banner'&&steamArtwork(x)
+ if(isNexus(x))return '<span class="art slimeArt">'+(url?'<img class="wideArt" referrerpolicy="no-referrer" alt="" src="'+url+'">':'')+'</span>'
  return '<span class="art"><img class="localArt" loading="lazy" decoding="async" alt="" src="/cover/'+x.id+'">'+(url?'<img class="wideArt" referrerpolicy="no-referrer" loading="lazy" decoding="async" alt="" src="'+url+'">':'')+'</span>'
 }
 document.addEventListener('load',e=>{if(e.target.classList?.contains('wideArt'))e.target.classList.add('loaded')},true)
@@ -405,7 +406,7 @@ document.addEventListener('keydown',e=>{
 })
 let libraryFilter='all'
 function settings(){
- $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.</p><div class="row wrap"><button id="config">Open config folder ↗</button><button id="remove">Remove managed loader</button></div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
+ $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>'+(isNexus()?'The Configs tab edits shared SRML settings. Removing managed mods leaves SRML and manually installed files intact.':'Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.')+'</p><div class="row wrap"><button id="config">Open config folder ↗</button><button id="remove">Remove managed loader</button></div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
  $('folder').value=library().folder
  $('browseDir').onclick=()=>run(async()=>{
   const result=await api('browseFolder',{folder:$('folder').value})
@@ -422,7 +423,7 @@ function settings(){
  })
  $('config').onclick=()=>run(()=>api('config'))
  $('remove').onclick=()=>run(async()=>{
-  if(await ask('Remove loader files?','Remove matching EmberMods files from the game folder? Your profile and downloads will stay here.','Remove')&&await ready()){
+  if(await ask(isNexus()?'Remove managed mods?':'Remove loader files?','Remove matching EmberMods files from the game folder? Your profile and downloads will stay here.','Remove')&&await ready()){
    await api('remove',{folder:library().folder});note('Managed loader removed')
   }
  })
@@ -433,11 +434,12 @@ function authorStyle(x){return /^Reddo$/i.test(x.owner)?'reddoGlow':''}
 async function details(key,requested){
  const found=records.find(x=>x.key===key),installed=mods()[key],x=found||installed
  if(!x)return
+ if(isNexus())return nxDetails(x)
  let versions=found?.versions||[[installed.version,installed.deps,installed.size,installed.updated,installed.downloads,installed.description]]
  if(found?.history){
  try{versions=await historyFor(found)}catch{note('Older versions unavailable. Showing the latest release.')}
  }
- const external=String(x.url).startsWith('https://thunderstore.io/')?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">Thunderstore ↗</a>':''
+ const external=String(x.url).startsWith('https://thunderstore.io/')?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">'+provider(g)+' ↗</a>':''
  openSheet(x.name,'Package / '+x.owner,
  '<div class="row overview '+authorStyle(x)+'"><img alt="" src="'+esc(x.icon)+'"><div class="grow"><p id="summary"></p><small>'+countIcon(x.downloads)+' · Updated '+dateLabel(x.updated)+(x.rating!=null?' · '+Number(x.rating).toLocaleString()+' ratings':'')+'</small><div class="badges">'+(x.categories||[]).map(c=>'<span>'+esc(c)+'</span>').join('')+'</div></div></div><div class="row wrap release"><select id="release" aria-label="Release version">'+versions.map(v=>'<option value="'+esc(v[0])+'">v'+esc(v[0])+'</option>').join('')+'</select><small id="releaseFacts"></small></div><details id="depends"><summary></summary><div id="requirements"></div></details><div class="markdown" id="readme"></div>',
  external+'<span class="grow"></span><small id="installed"></small>'+(found?'<button id="detailInstall" class="primary">Download</button>':''))
@@ -664,4 +666,124 @@ async function switchDeveloperVersion(){
  applying=true;refreshUpdates();developerSelection();$('developerStatus').textContent='Downloading and verifying '+release.tag+'…'
  try{await api('switchDeveloperVersion',{tag:release.tag,token:developerToken,confirmed:true});if(release.legacy){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent='Legacy '+release.tag+' opened separately. Your current app is still installed and running.'}else win('close')}
  catch(e){applying=false;refreshUpdates();developerSelection();$('developerStatus').textContent=e.message}
+}
+
+// Provider badges are inline so the library also works offline.
+function isNexus(game=g){return game?.provider==='nexus'}
+function provider(game){
+ const nx=isNexus(game)
+ const shape=nx?'<path d="M2 4h6l6 8-3 4zM16 4h6l-7 9-3-4zM2 20l7-9 3 4-4 5zM22 20h-6l-5-7 3-4z"/>':'<path d="M13 1 3 14h7l-1 9L21 9h-8l3-8z"/>'
+ return '<span class="sourceTag '+(nx?'nexus':'thunder')+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+shape+'</svg>'+(nx?'Nexus Mods':'Thunderstore')+'</span>'
+}
+const nxPage=id=>'https://www.nexusmods.com/slimerancher/mods/'+Number(id)
+const nxExternal=(url,label)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+label+' ↗</a>'
+function nxSetup(){
+ openSheet('Slime Rancher Mod Loader','Slime Rancher',provider(g)+'<h3>Install SRML once</h3><p>Close the game. Download and run the official SRML installer for Slime Rancher 1. This patches the game assembly. Return here and use Check profile.</p><p>Choose SRML mod ZIPs. Archives for other loaders, save files and installers need manual setup. Mods can run code. Only install files you trust.</p>',nxExternal(nxPage(2)+'?tab=files','Get SRML'))
+}
+async function nxCatalog(token){
+ const seen=new Set()
+ let offset=0
+ while(token===epoch){
+  const result=await api('nxCatalog',{offset})
+  if(token!==epoch)return
+  for(const x of result.nodes){
+   if(seen.has(x.modId))continue
+   seen.add(x.modId)
+   const icon=String(x.pictureUrl||'')
+   records.push({key:'nexus-'+x.modId,modId:x.modId,name:x.name,owner:x.author||'Unknown',icon:icon.startsWith('https://staticdelivery.nexusmods.com/')?icon:'/mark.svg',description:x.summary||'',downloads:x.downloads||0,updated:x.updatedAt||'',versions:[[x.version||'Unknown']],url:nxPage(x.modId)})
+  }
+  offset+=result.nodes.length
+  progress=records.length+' mods'+(offset<result.totalCount?' / '+result.totalCount:'')
+  render()
+  if(!result.nodes.length||offset>=result.totalCount)break
+ }
+}
+function nxRequirements(data){return data?.modRequirements?.nexusRequirements?.nodes||[]}
+async function nxDetails(x){
+ const data=await api('nxDetail',{mod:x.modId})
+ const req=nxRequirements(data)
+ const summary=String(data?.description||x.description).replace(/<br\s*\/?>/gi,'\n').replace(/\[\*\]/g,'• ').replace(/\[\/?(?:b|i|u|size|color|font|url|center|img|list|quote)(?:=[^\]]*)?\]/gi,'')
+ openSheet(x.name,'Slime Rancher / '+x.owner,provider(g)+'<div class="row overview"><img alt="" src="'+esc(x.icon)+'"><div><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+' · '+dateLabel(x.updated)+'</small></div></div>'+
+ (req.length?'<h3>Requirements</h3>'+req.map(r=>'<p>'+nxExternal(nxPage(r.modId),esc(r.modName))+' '+esc(r.notes)+'</p>').join(''):'')+'<p class="nxDescription">'+esc(summary)+'</p>',
+ nxExternal(nxPage(x.modId),provider(g))+'<span class="grow"></span><button class="primary" id="nxChoose">'+(x.modId===2?'Set up SRML':'Choose file')+'</button>')
+ $('nxChoose').onclick=submitSheet(async()=>{sheet.close();await nxInstall(x.key)})
+}
+function nxDialog(title,html,label,read){
+ return new Promise(resolve=>{
+  openSheet(title,'Slime Rancher',provider(g)+html,'<button id="nxCancel">Cancel</button><button id="nxContinue" class="primary">'+label+'</button>')
+  let result=null
+  sheet.onclose=()=>{sheet.onclose=null;sheet.innerHTML='';resolve(result)}
+  sheet.oncancel=null
+  $('dismiss').onclick=$('nxCancel').onclick=()=>sheet.close()
+  $('nxContinue').onclick=()=>{result=read();sheet.close()}
+ })
+}
+async function nxConnect(){
+ const token=await nxDialog('Nexus Mods account required','<p>You need a Nexus Mods account to download Nexus mods.</p><p>Testing build · Connect with your personal API key for this session. Never enter your password here.</p>'+nxExternal('https://www.nexusmods.com/users/myaccount?tab=api+access','Get my API key')+'<p><input type="password" id="nxKey" autocomplete="off" aria-label="Personal API key" placeholder="Paste API key"></p>','Connect account',()=>$('nxKey').value.trim())
+ if(!token)return null
+ const premium=await api('nxLogin',{apiKey:token})
+ note('Connected for this session')
+ return premium
+}
+async function nxAccountPanel(){
+ const panel=document.createElement('div')
+ panel.className='panel row wrap'
+ $('body').prepend(panel)
+ const account=await api('nxAccount')
+ if(!panel.isConnected)return
+ panel.innerHTML=provider(g)+'<small class="grow">'+(account===null?'Browse without signing in':account?'Premium · Connected':'Free · Connected')+'</small><button>'+(account===null?'Connect account':'Disconnect')+'</button>'
+ panel.querySelector('button').onclick=()=>run(async()=>{
+  if(account===null)await nxConnect()
+  else await api('nxLogout')
+  shell()
+ })
+}
+async function nxConfirm(mod,file){
+ if(!window.ipc)throw Error('Use the Windows desktop app to confirm a download.')
+ note('Confirm your download in the Nexus Mods window. Sign in there if prompted.',true)
+ return new Promise(resolve=>{
+  window.nxResult=uri=>{delete window.nxResult;resolve(uri)}
+  win('nxOpen:'+mod+':'+file)
+ })
+}
+async function nxInstall(keys){
+ const queue=Array.isArray(keys)?keys:[keys]
+ if(!queue.length)return
+ if(queue.length===1&&queue[0]==='nexus-2'){nxSetup();return}
+ const premium=(await api('nxAccount'))??await nxConnect()
+ if(premium===null)return
+ const plan=new Map(),list=mods()
+ async function add(key){
+  if(plan.has(key))return true
+  const x=records.find(r=>r.key===key)||list[key]
+  if(!x)throw Error('Dependency unavailable. Refresh the catalog and retry.')
+  const mod=x.modId
+  note('Checking files for '+x.name,true)
+  const data=await api('nxDetail',{mod})
+  const files=(await api('nxFiles',{mod})).filter(f=>[1,2,3].includes(f.category_id)&&/\.zip$/i.test(f.file_name))
+  if(!files.length)throw Error('No supported SRML ZIP for '+x.name+'. Check the author’s installation instructions.')
+  if(!data?.modRequirements?.nexusRequirements?.nodes)throw Error('Requirements unavailable. Check this mod on Nexus Mods.')
+  const req=nxRequirements(data).filter(r=>r.modId!==2&&r.modId!==mod)
+  const choice=await nxDialog(x.name,'<p>Select a trusted SRML mod ZIP. Check the author’s instructions before installing.</p>'+nxExternal(nxPage(mod)+'?tab=files','View files and instructions')+
+   '<p><select id="nxFile" aria-label="Mod file">'+files.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+' · '+esc(f.version)+' · '+esc(f.file_name)+'</option>').join('')+'</select></p>'+
+   (req.length?'<h3>Review dependencies</h3><p>Uncheck optional requirements you don’t need.</p>':'')+req.map((r,i)=>'<p><label><input type="checkbox" checked data-req="'+i+'"> '+esc(r.modName)+' '+esc(r.notes)+'</label></p>').join('')+'<small>SRML is installed separately using Set up SRML.</small>',
+   premium?'Download':'Confirm on Nexus Mods',()=>({file:files[+$('nxFile').value],requires:[...sheet.querySelectorAll('[data-req]:checked')].map(b=>'nexus-'+req[+b.dataset.req].modId)}))
+  if(!choice)return false
+  const {file,requires}=choice
+  plan.set(key,{...x,version:file.version||x.versions[0][0],catalogVersion:x.versions[0][0],fileId:file.file_id,requires,off:!!list[key]?.off})
+  for(const dep of requires){
+   if(list[dep]?.off)throw Error('Enable '+list[dep].name+' before installing '+x.name)
+   if(!list[dep]&&!await add(dep))return false
+  }
+  let uri=''
+  try{
+   if(!premium){uri=await nxConfirm(mod,file.file_id);if(!uri)return false}
+   note('Downloading '+x.name,true)
+   await api('nxDownload',{mod,file:file.file_id,uri})
+  }finally{if(!premium)win('nxClose')}
+  return true
+ }
+ for(const key of queue)if(!await add(key)){note('Download cancelled');return}
+ Object.assign(list,Object.fromEntries(plan))
+ await save();render(true);note('Installed '+plan.size+' package(s) in '+profile())
 }

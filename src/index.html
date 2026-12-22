@@ -154,7 +154,7 @@ async function ready(){
  }
  throw Error('The game is still open. Finish saving or close it manually, then try again.')
 }
-const names={'bepinex':'BepInEx','recursive-melonloader':'MelonLoader · Recursive','melonloader':'MelonLoader','lovely':'Lovely','godotml':'Godot Mod Loader','return-of-modding':'Return of Modding','northstar':'Northstar','shimloader':'Shimloader','gdweave':'GDWeave','umm':'Unity Mod Manager','bepisloader':'BepisLoader','rivet':'Rivet','none':'Native mods'}
+const names={srml:'SRML','bepinex':'BepInEx','recursive-melonloader':'MelonLoader · Recursive','melonloader':'MelonLoader','lovely':'Lovely','godotml':'Godot Mod Loader','return-of-modding':'Return of Modding','northstar':'Northstar','shimloader':'Shimloader','gdweave':'GDWeave','umm':'Unity Mod Manager','bepisloader':'BepisLoader','rivet':'Rivet','none':'Native mods'}
 function loaderName(x){return names[x.loader]||x.loader}
 
 function note(msg,stay=false){if(sheet.open&&$('sheetStatus')){$('sheetStatus').textContent=msg;return}clearTimeout(timer);$('status').textContent=msg;if(!stay)timer=setTimeout(()=>note('',true),5500)}
@@ -184,12 +184,12 @@ function home(){
  for(const id of [...new Set(games.map(x=>x.loader))].sort())$('type').add(new Option(names[id]||id,id))
  function draw(){
   const q=$('search').value.toLowerCase().trim(),fav=state.favorites||[]
-  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:libraryFilter==='installed'?installedGames[x.id]:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort(gameOrder)
+  const items=games.filter(x=>libraryFilter==='all'||(libraryFilter==='recent'?state[x.id]?.last:libraryFilter==='installed'?installedGames[x.id]:fav.includes(x.id))).filter(x=>!$('type').value||x.loader===$('type').value).filter(x=>[x.name,loaderName(x),isNexus(x)?"Nexus Mods":"Thunderstore",...(x.aliases||[])].join(' ').toLowerCase().includes(q)).sort(gameOrder)
   $('count').textContent=items.length
   document.querySelectorAll('[data-shelf]').forEach(btn=>btn.classList.toggle('selected',btn.dataset.shelf===libraryFilter))
   $('grid').innerHTML=items.map(x=>{
    const starred=fav.includes(x.id),current=state[x.id]?.current
-   return '<div class="gameCard"><button class="tile" data-id="'+x.id+'">'+banner(x)+'<span class="caption"><strong>'+esc(x.name)+'</strong><small>'+esc(loaderName(x))+(current?' <i></i> '+esc(current):'')+'</small><span class="gameActivity" data-activity="'+x.id+'">'+activityMarkup(x.id)+'</span></span></button><button class="star" aria-label="Favorite '+esc(x.name)+'" aria-pressed="'+starred+'" data-star="'+x.id+'"><svg viewBox="0 0 24 24"><path d="M12 2.7l2.93 5.94 6.56.95-4.75 4.63 1.12 6.53L12 17.67l-5.86 3.08 1.12-6.53-4.75-4.63 6.56-.95Z"/></svg></button></div>'
+   return '<div class="gameCard"><button class="tile" data-id="'+x.id+'">'+banner(x)+'<span class="caption"><strong>'+esc(x.name)+'</strong><small>'+provider(x)+esc(loaderName(x))+(current?' <i></i> '+esc(current):'')+'</small><span class="gameActivity" data-activity="'+x.id+'">'+activityMarkup(x.id)+'</span></span></button><button class="star" aria-label="Favorite '+esc(x.name)+'" aria-pressed="'+starred+'" data-star="'+x.id+'"><svg viewBox="0 0 24 24"><path d="M12 2.7l2.93 5.94 6.56.95-4.75 4.63 1.12 6.53L12 17.67l-5.86 3.08 1.12-6.53-4.75-4.63 6.56-.95Z"/></svg></button></div>'
   }).join('')||'<div class="empty"><img src="/mark.svg" alt=""><h3>'+(q||$('type').value?'No games found':libraryFilter==='favorites'?'Star a game to keep it here':libraryFilter==='installed'?'No installed Steam games found':'Open a game to see it here')+'</h3></div>'
  }
  $('type').onchange=draw;$('search').oninput=draw
@@ -212,8 +212,9 @@ async function openGame(id){
  filter='';sort=prefs().sorting;tab=prefs().landing;shell();transition(page);load()
 }
 async function load(){
- const token=++epoch;catalogLoading=true;records=[];progress='Connecting to Thunderstore…';render()
+ const token=++epoch;catalogLoading=true;records=[];progress='Connecting to catalog…';render()
  try{
+ if(isNexus())return await nxCatalog(token)
  const urls=await api('index');let next=0,done=0,failed=0
  async function worker(){
  while(token===epoch&&next<urls.length){
@@ -230,7 +231,7 @@ async function load(){
 }
 function shell(){
  const b=g.loader!=='none'
- page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy"><b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1><div class="gameActivity" data-activity="'+g.id+'">'+activityMarkup(g.id)+'</div></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
+ page.innerHTML='<div class="gameHero">'+banner(g)+'<div class="heroCopy">'+provider(g)+'<b class="tag">'+esc(loaderName(g))+'</b><h1>'+esc(g.name)+'</h1><div class="gameActivity" data-activity="'+g.id+'">'+activityMarkup(g.id)+'</div></div><div class="heroActions"><button id="plain">Play standard</button>'+'<button class="primary" id="launch">▶ Play modded</button>'+'</div></div><div class="row profileBar"><small>Profile</small><select id="profiles" aria-label="Profile">'+Object.keys(library().profiles).map(p=>'<option '+(p===profile()?'selected':'')+'>'+esc(p)+'</option>').join('')+'</select><button id="new">+ New profile</button><span class="grow"></span><button id="import">Import</button><button id="export">Export / Share</button></div><nav>'+['Browse','My mods','Configs','Logs','Settings'].map(t=>'<button class="'+(tab===t?'selected':'')+'">'+t+'</button>').join('')+'</nav><div id="body"></div>'
  {
  const panel=document.createElement('div')
  panel.className='panel row wrap loaderStrip'
@@ -245,6 +246,12 @@ function shell(){
  $('check').onclick=()=>run(checkProfile)
  runtime()
  }
+ if(isNexus()){
+  $('import').hidden=$('export').hidden=true
+  $('plain').textContent='Play without managed mods'
+  $('plain').title='SRML and manually installed mods stay active'
+  $('setup').onclick=()=>run(nxSetup)
+ }
  $('export').onclick=()=>run(exportProfile)
  $('import').onclick=()=>run(importProfile)
  $('profiles').onchange=e=>{if(busy){e.target.value=profile();return}run(async()=>{library().current=e.target.value;await save();shell()})}
@@ -257,7 +264,7 @@ function shell(){
  $('plain').onclick=()=>run(()=>launch(false))
  $('launch').onclick=()=>run(()=>launch(true))
  if(tab==='Logs'){showLogs();return}
- if(tab==='Settings'){settings();return}
+ if(tab==='Settings'){settings();if(isNexus()){nxAccountPanel().catch(e=>note(e.message));$('remove').textContent='Remove managed mods'}return}
  if(tab==='Configs'){configs().catch(e=>note(e.message));return}
  $('body').innerHTML='<div class="tools"><input id="query" aria-label="Find mods" placeholder="Search mods, authors and descriptions…" value="'+esc(filter)+'"><select id="sort" aria-label="Sort">'+['Downloads','Recently updated','Name'].map(x=>'<option '+(x===sort?'selected':'')+'>'+x+'</option>').join('')+'</select><button id="refresh">↻ Refresh</button></div><small id="progress"></small><div id="list"></div>'
  if(tab==='My mods'){
@@ -279,6 +286,12 @@ function shell(){
 }
 function runtime(){
  if(!$('runtime'))return
+ if(isNexus()){
+  $('packs').hidden=true
+  $('setup').textContent='Set up SRML'
+  $('runtime').textContent='SRML ZIP mods only · Install SRML separately. Configs are shared by all profiles.'
+  return
+ }
  if(g.loader==='none'){$('runtime').textContent='This game loads mods directly.';return}
  const items=packs(),selected=$('packs').value||activePack()||(g.loader==='bepisloader'?'ResoniteModding-BepisLoader':'')
  $('packs').innerHTML=(items.length!==1?'<option value="">'+(items.length?'Choose a pack':'No pack loaded')+'</option>':'')+items.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.key)+'</option>').join('')
@@ -312,9 +325,15 @@ function newer(candidate,current){
  for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i]
  return false
 }
+function updateFor(x,m){
+ const latest=x.versions[0]?.[0]
+ if(!isNexus())return newer(latest,m.version)
+ const before=m.catalogVersion||m.version
+ return !!latest&&latest!==before&&latest!=='Unknown'&&latest.localeCompare(before,undefined,{numeric:true})>0
+}
 function pendingUpdates(){
  const list=mods()
- return records.filter(x=>list[x.key]&&newer(x.versions[0]?.[0],list[x.key].version)).map(x=>x.key)
+ return records.filter(x=>list[x.key]&&updateFor(x,list[x.key])).map(x=>x.key)
 }
 function render(force=false){
  runtime();if(!$('list')||(!force&&$('list').querySelector('select:focus')))return
@@ -331,7 +350,7 @@ function render(force=false){
  $('list').innerHTML=items.slice(0,limit).map(x=>{
  const m=mods()[x.key],latest=x.versions[0]?.[0]
  const url='<button class="modTitle">'+esc(x.name)+'</button>'
- return '<article class="'+authorStyle(x)+(m?.off?' modDisabled':'')+'" data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+(m?.off?'<span class="disabledTag">Disabled</span>':'')+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':'<span class="modVersion">v'+esc(latest||m?.version||'')+'</span>')+(m&&newer(latest,m.version)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">Download</button>':'')+'</article>'
+ return '<article class="'+authorStyle(x)+(m?.off?' modDisabled':'')+'" data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+(m?.off?'<span class="disabledTag">Disabled</span>':'')+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':'<span class="modVersion">v'+esc(latest||m?.version||'')+'</span>')+(m&&updateFor(x,m)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">'+(isNexus()&&x.modId===2?'Set up SRML':'Download')+'</button>':'')+'</article>'
  }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download packages from Browse to add them here.</p>':'')
 }
 async function action(b){
@@ -347,6 +366,7 @@ async function action(b){
  await save();render()
 }
 async function install(key,version,setup){
+ if(isNexus())return nxInstall(key)
  const list=mods(),batch=Array.isArray(key)
  if(batch&&!key.length)return false
  const map=new Map(records.map(x=>[x.key,x])),plan=new Map()

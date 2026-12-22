@@ -1,4 +1,9 @@
-WHAT'S NEW IN 1.2.0
+WHAT'S NEW IN 1.2.0 (testing only)
+- Library and game headers show Nexus Mods or Thunderstore badges.
+- Slime Rancher 1 supports Nexus browsing, files, requirements, updates, local profiles and SRML config editing.
+- Use Set up SRML first. Supported packages are SRML DLL mods inside ZIPs. Account connection uses a personal API key for testing only.
+
+Changes in 1.1.0
 - Choose flames above or under UI elements in Appearance.
 - Drag the title bar from a maximized window to restore and move it.
 - Click Reddo three times in App & updates to unlock developer mode.
@@ -6,7 +11,7 @@ WHAT'S NEW IN 1.2.0
 - Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
 - Version switching preserves profiles and backs up library/playtime settings.
 
-Ember Mods 1.1.0 | Windows x64 desktop preview
+Ember Mods 1.2.0 | Windows x64 desktop preview
 
 Close earlier copies of EmberMods. Keep WebView2Loader.dll beside EmberMods.exe.
 Open EmberMods.exe, select a game and check its installation folder in the game

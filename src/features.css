@@ -325,3 +325,13 @@ body[data-flame-layer=above] #chrome::before,body[data-flame-layer=above] #chrom
 @supports(mask-composite:exclude){
  body[data-flame-layer=above]:not([data-glow=off]) dialog[open]::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:var(--glow-opacity);background:radial-gradient(circle 180px at var(--pointer-x,-500px) var(--pointer-y,-500px),var(--frame-core,#fff5ce),transparent 80%),var(--frame-spectrum,var(--ember-spectrum)) 0 50% / 200% 100%;mask:var(--frame-mask);mask-composite:add}
 }
+
+.sourceTag{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;border:1px solid currentColor;padding:2px 6px;border-radius:6px;line-height:1.35;font-size:10px;font-weight:600;letter-spacing:.1px;text-transform:none;margin-right:7px;white-space:nowrap}
+.sourceTag svg{width:13px;height:13px;fill:currentColor}
+.sourceTag.nexus{color:#ffb95e;background:#342114}
+.sourceTag.thunder{color:#a7cbff;background:#152845}
+.tile .sourceTag{border-color:transparent}
+.heroCopy .sourceTag{margin-bottom:4px}
+.slimeArt{background:radial-gradient(circle at 75% 40%,#ffa3c5,transparent 54%),linear-gradient(140deg,#643782,#179aa4)}
+#nxFile,#nxKey{width:100%;margin:12px 0}
+.nxDescription{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}

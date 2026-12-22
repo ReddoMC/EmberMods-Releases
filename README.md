@@ -1,5 +1,7 @@
 # Ember Mods
 
+**1.2.0 testing branch** · [Slime Rancher and Nexus testing guide](NEXUS.md). The stable download below remains 1.1.0. Do not distribute the testing build as a public update.
+
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
 **[Download the v1.1.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.0/EmberMods-Setup-1.1.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)

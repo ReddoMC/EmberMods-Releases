@@ -279,3 +279,6 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  console.log('Mock UI passed: favorites, r2z, code creation opt-in and preview, palette and hex colors')
  console.log('Mock UI passed: detail page, typed edits, comments and CRLF, export selection, folder and preferences')
 })().finally(()=>w.close())
+
+// Run provider tests in their own mock desktop context.
+require('./nexus.cjs')
