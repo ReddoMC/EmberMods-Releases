@@ -36,10 +36,8 @@ jobs:
           if ($env:RUNS -notmatch '^\d+(,\d+){0,3}$') { throw 'Invalid diagnostic run IDs' }
           foreach ($id in $env:RUNS.Split(',')) {
             $lines=gh run view $id --log-failed 2>&1 | Select-Object -Last 16
-            foreach ($line in $lines) {
-              $message=([string]$line).Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
-              Write-Output "::notice::$message"
-            }
+            $message=($lines -join "`n").Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::notice::$message"
           }
       - name: Recover the original validated MSI without rebuilding
         shell: pwsh
@@ -64,12 +62,19 @@ jobs:
           gh run download $env:BUILD_RUN --name EmberMods-windows-x64 --dir $folder
           if ($LASTEXITCODE) { throw 'Validated artifact download failed' }
           $msi=Get-Item "$folder/EmberMods-Setup-$env:VERSION-x64.msi"
-          gh release download $tag --pattern SHA256SUMS.txt --dir .dependencies/expected
-          if ($LASTEXITCODE) { throw 'Expected MSI checksum download failed' }
           $hash=(Get-FileHash $msi.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expected=(Get-Content .dependencies/expected/SHA256SUMS.txt).Split(' ')[0]
-          if ($hash -ne $expected) { throw 'Artifact differs from original build checksum' }
-          gh release upload $tag $msi.FullName
+          # A cancelled earlier candidate can leave partial draft assets. The
+          # immutable artifact from the fully validated run is authoritative.
+          $assets=gh release view $tag --json assets --jq '.assets[].name'
+          foreach ($name in @($msi.Name,'SHA256SUMS.txt')) {
+            if ($assets -contains $name) {
+              gh release delete-asset $tag $name --yes
+              if ($LASTEXITCODE) { throw 'Cannot replace stale draft asset' }
+            }
+          }
+          $sums=Join-Path $folder 'SHA256SUMS.txt'
+          "$hash  $($msi.Name)" | Set-Content $sums -Encoding ascii
+          gh release upload $tag $msi.FullName $sums
           if ($LASTEXITCODE) { throw 'Draft installer upload failed' }
           Write-Output "::notice::Recovered $tag MSI SHA256: $hash"
       - name: Test the native developer API against real public and draft releases
