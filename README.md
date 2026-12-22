@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.1.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.0/EmberMods-Setup-1.1.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.1 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.1/EmberMods-Setup-1.1.1-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -112,7 +112,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v1.1.0 includes a signed `update.json` for the published Windows installer and
+v1.1.1 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
