@@ -1,3 +1,9 @@
+EmberMods v1.1.9
+
+- Show a Launching spinner on the selected play button until the actual game is detected.
+- Replace it with a square-icon Stop Game button while running, for both standard and modded launches.
+- Close the matching game normally, watch for exit, and reset controls after stop, natural exit, cancellation or launch failure.
+
 EmberMods v1.1.8
 
 - Replace the custom-mod picker buttons with one Import custom mod option.

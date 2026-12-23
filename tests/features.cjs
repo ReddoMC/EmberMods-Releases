@@ -9,6 +9,7 @@ w.Audio=class {constructor(path){assert.equal(path,'/sound.mp3')}play(){played++
 function konami(target){for(const key of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'])target.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))}
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
 w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
+let gameTokens=[],closeCalls=0,plainLaunches=0,deferLaunch=false,finishLaunch,closeFails=false,autoAppear=true,deferClose=false,finishClose
 let downloads=0,launches=0,failLaunch=false,loaderConflict=false,replacedLoader=false,catalogActive=0,catalogPeak=0,measureCatalog=false
 const windowMessages=[]
 w.ipc={postMessage:message=>windowMessages.push(message)}
@@ -20,12 +21,22 @@ const item={history:true,key:'Reddo-Mod',name:'Mod',description:'Example',owner:
 const catalog=[item]
 w.fetch=async(_,args)=>{
  const m=JSON.parse(args.body)
+ if(m.op==='gameStatus')return {ok:true,json:async()=>({folder:'D:\\Example',tokens:m.id===0?[...gameTokens]:[]})}
+ if(m.op==='closeGame'){
+  closeCalls++;assert.deepEqual(m.tokens,gameTokens);assert.equal(m.folder,'D:\\Example')
+  if(closeFails)throw Error('Game session changed. Try again.')
+  if(deferClose)await new Promise(resolve=>finishClose=resolve)
+  gameTokens=[];return {ok:true,json:async()=>true}
+ }
+ if(m.op==='plain'){plainLaunches++;gameTokens=['standard-session'];return {ok:true,json:async()=>true}}
  if(m.op==='launch'){
   launches++;if(failLaunch)throw Error('Simulated launch failure')
   if(loaderConflict){
    if(!m.replaceLoaderToken)return {ok:true,json:async()=>({loaderConflict:true,token:'unchanged-files-token',message:'Existing loader needs migration'})}
    assert.equal(m.replaceLoaderToken,'unchanged-files-token');replacedLoader=true;loaderConflict=false
   }
+  if(deferLaunch)await new Promise(resolve=>finishLaunch=resolve)
+  if(autoAppear)gameTokens=['modded-session']
  }
  if(measureCatalog&&m.op==='index')return {ok:true,json:async()=>['1','2','3','4']}
  if(measureCatalog&&m.op==='chunk'){
@@ -329,23 +340,46 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(saved.preferences.launchAction,'minimize')
  assert.equal(saved.preferences.catalogWorkers,'1')
  assert(w.document.body.classList.contains('hideActivity'))
+ deferLaunch=true
  await click('#launch')
- assert.equal(launches,1)
+ assert.equal(launches,1);assert($('#launch .launchSpinner'));assert.equal($('#launch').textContent.trim(),'Launching')
+ assert($('#launch').disabled);assert($('#plain').disabled)
+ finishLaunch();await wait();deferLaunch=false
+ assert.equal($('#launch').textContent.trim(),'Stop Game');assert($('#launch .stopGameIcon'));assert(!$('#launch').disabled);assert($('#plain').disabled)
  assert.equal(windowMessages.filter(m=>m==='min').length,1)
+ await click('nav button:first-child');assert.equal($('#launch').textContent.trim(),'Stop Game')
+ closeFails=true;await click('#launch');assert.equal($('#launch').textContent.trim(),'Stop Game');assert($('#status').textContent.includes('Game session changed'));closeFails=false
+ deferClose=true;await click('#launch');assert.equal($('#launch').textContent.trim(),'Stopping');assert($('#launch .launchSpinner'));assert($('#plain').disabled)
+ finishClose();await wait();deferClose=false;assert.equal(closeCalls,2);assert.equal($('#launch').textContent,'▶ Play modded');assert(!$('#plain').disabled)
  failLaunch=true
  await click('#launch')
  assert.equal(launches,2)
  assert.equal(windowMessages.filter(m=>m==='min').length,1)
- assert($('#status').textContent.includes('Simulated launch failure'))
+ assert($('#status').textContent.includes('Simulated launch failure'));assert.equal($('#launch').textContent,'▶ Play modded');assert(!$('#launch').disabled)
  failLaunch=false
  loaderConflict=true
  const minimizedBeforeMigration=windowMessages.filter(m=>m==='min').length
  await click('#launch');assert.equal($('#modalTitle').textContent,'Switch the existing loader?')
  assert($('#modalText').textContent.includes('back up winhttp.dll'))
  $('#modal').returnValue='cancel';$('#modal').close();await wait()
- assert.equal(replacedLoader,false);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration)
+ assert.equal(replacedLoader,false);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration);assert.equal($('#launch').textContent,'▶ Play modded')
  await click('#launch');$('#modal').returnValue='ok';$('#modal').close();await wait()
  assert.equal(replacedLoader,true);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration+1)
+ await click('#launch');assert.equal($('#launch').textContent,'▶ Play modded')
+ await click('#plain');assert.equal(plainLaunches,1);assert.equal($('#plain').textContent.trim(),'Stop Game');assert($('#launch').disabled)
+ gameTokens=[];await w.eval('refreshGameControl(0,true)');assert.equal($('#plain').textContent,'Play standard');assert(!$('#launch').disabled)
+ await click('#plain');await click('#plain');assert.equal($('#plain').textContent,'Play standard')
+ autoAppear=false
+ await click('#launch');assert.equal($('#launch').textContent.trim(),'Launching')
+ await click('#launch');const waitingLaunches=launches
+ gameTokens=['delayed-session'];await w.eval('refreshGameControl(0,true)');assert.equal($('#launch').textContent.trim(),'Stop Game');assert.equal(launches,waitingLaunches)
+ await click('#library');await click('[data-shelf="all"]');await click('.tile[data-id="1"]');assert.equal($('#launch').textContent,'▶ Play modded')
+ await click('#library');await click('.tile[data-id="0"]');assert.equal($('#launch').textContent.trim(),'Stop Game')
+ await click('#launch');assert.equal($('#launch').textContent,'▶ Play modded')
+ await click('#launch');assert.equal($('#launch').textContent.trim(),'Launching')
+ await w.eval('gameControl(0).deadline=0;refreshGameControl(0,true)');assert.equal($('#launch').textContent,'▶ Play modded');assert($('#status').textContent.includes('has not appeared'))
+ autoAppear=true
+ console.log('Game controls passed: launching spinner, modded/standard Stop Game, tab persistence, natural exit, stop failure, launch failure and conflict cancellation')
  await click('nav button:first-child')
  measureCatalog=true
  await click('#refresh')

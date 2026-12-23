@@ -95,7 +95,7 @@ dialog select{width:190px}
 <button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
 <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
 <div class="grow" id="drag"></div>
-<button id="available" hidden></button><small>v1.1.8</small><div class="controls">
+<button id="available" hidden></button><small>v1.1.9</small><div class="controls">
 <button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
 <button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
 <button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
@@ -257,8 +257,9 @@ function shell(){
  library().profiles[n]={};library().current=n;await save();shell()
  })
  document.querySelectorAll('nav button').forEach(el=>el.onclick=()=>run(()=>{tab=el.textContent;filter='';shell();transition($('body'))}))
- $('plain').onclick=()=>run(()=>launch(false))
- $('launch').onclick=()=>run(()=>launch(true))
+ $('plain').onclick=()=>run(()=>gameButton(false))
+ $('launch').onclick=()=>run(()=>gameButton(true))
+ renderGameControls();refreshGameControl(g.id).catch(()=>{})
  if(tab==='Logs'){showLogs();return}
  if(tab==='Settings'){settings();return}
  if(tab==='Configs'){configs().catch(e=>note(e.message));return}
@@ -301,21 +302,33 @@ async function checkProfile(){
  note('Profile ready · '+result)
 }
 async function launch(modded){
- const folder=library().folder
- if(!folder&&(modded||!g.steam)){tab='Settings';shell();note('Save your game folder first.');return}
- if(!await ready())return
- note('Preparing launch…',true)
- const request=api(modded?'launch':folder?'plain':'steam',{folder,mods:mods()})
- if(modded&&g.loader==='bepinex'){tab='Logs';shell()}
- let result=await request
- if(result?.loaderConflict){
-  if(!await ask('Switch the existing loader?', 'This game folder already has a different loader or loader configuration. EmberMods will back up winhttp.dll and doorstop_config.ini, then use the selected profile’s loader. Other mods and game files stay in place. You can restore the originals with Remove / restore loader in the game’s Settings.','Back up and switch')){note('Launch cancelled. Existing loader left unchanged.');return}
-  result=await api('launch',{folder,mods:mods(),replaceLoaderToken:result.token})
-  if(result?.loaderConflict)throw Error('The loader changed while confirming. Try Play modded again; no files were replaced.')
- }
- note(result?.loaderBackedUp?'Launch requested · existing loader backed up':'Launch requested')
- if(prefs().launchAction==='minimize')win('min')
- refreshActivity().catch(e=>note('Could not refresh playtime: '+e.message))
+ const game=g,id=game.id,selected=profile(),configured=library().folder,packages=JSON.parse(JSON.stringify(mods()))
+ if(!configured&&(modded||!game.steam)){tab='Settings';shell();note('Save your game folder first.');return}
+ const control=gameControl(id)
+ control.revision++;control.mode=modded;control.phase='launching';control.preparing=true;control.folder=configured||'';control.deadline=0
+ renderGameControls()
+ try{
+  const live=await refreshGameControl(id,true)
+  if(live.tokens.length){control.phase='running';note('The game is already running.');return}
+  const folder=configured||live.folder
+  control.folder=folder
+  const args={id,profile:selected,folder,mods:packages}
+  note('Preparing launch…',true)
+  const request=api(modded?'launch':folder?'plain':'steam',args)
+  if(modded&&game.loader==='bepinex'&&g?.id===id){tab='Logs';shell()}
+  let result=await request
+  if(result?.loaderConflict){
+   if(!await ask('Switch the existing loader?', 'This game folder already has a different loader or loader configuration. EmberMods will back up winhttp.dll and doorstop_config.ini, then use the selected profile’s loader. Other mods and game files stay in place. You can restore the originals with Remove / restore loader in the game’s Settings.','Back up and switch')){control.phase='idle';note('Launch cancelled. Existing loader left unchanged.');return}
+   result=await api('launch',{...args,replaceLoaderToken:result.token})
+   if(result?.loaderConflict)throw Error('The loader changed while confirming. Try Play modded again; no files were replaced.')
+  }
+  control.preparing=false;control.deadline=Date.now()+120000
+  note(result?.loaderBackedUp?'Launch requested · existing loader backed up':'Launch requested')
+  await refreshGameControl(id,true)
+  if(prefs().launchAction==='minimize')win('min')
+  refreshActivity().catch(e=>note('Could not refresh playtime: '+e.message))
+ }catch(error){control.phase='idle';control.tokens=[];throw error}
+ finally{control.preparing=false;renderGameControls()}
 }
 function newer(candidate,current){
  const parse=v=>/^[0-9]+[.][0-9]+[.][0-9]+$/.test(v)?v.split('.').map(Number):null
@@ -408,6 +421,7 @@ async function startup(){
   home();$('startupProgress').value=100;$('startup').hidden=true
   beginChecks();await checkOpenRequest()
   setInterval(()=>refreshActivity().catch(()=>{}),10000)
+  setInterval(pollGameControls,2000)
   setInterval(()=>{if(!busy&&!sheet.open)run(checkOpenRequest)},1000)
  }catch(e){$('startupText').classList.remove('srOnly');$('startupText').textContent=e.message;const retry=document.createElement('button');retry.textContent='Retry';retry.onclick=()=>{retry.remove();startup()};$('startup').append(retry)}
 }

@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.8/EmberMods-Setup-1.1.8-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.9/EmberMods-Setup-1.1.9-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -151,7 +151,7 @@ gradient each frame; pointer updates are localized and capped at about 30 Hz.
 
 ## Releases and trust
 
-v1.1.8 includes a signed `update.json` for the published Windows installer and
+v1.1.9 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
@@ -174,3 +174,9 @@ In a game's **My mods** tab, drop a mod ZIP, loose file, or folder, or use **Imp
 Imported files use the selected game's existing loader routes, including BepInEx, MelonLoader, GDWeave, Godot Mod Loader, Northstar, Lovely, Unity Mod Manager, BepisLoader, Rivet, Return of Modding, Shimloader, and native mod folders. The mod must support that game and loader, and required loaders/dependencies must be installed separately. Local packages are kept in the mod cache and are not automatically updated from Thunderstore. Source files are left untouched.
 
 Profiles containing imported mods cannot currently be exported. Duplicate the profile, remove its imported entries from the copy, and export the copy; share the original mod files separately.
+
+### Launch and stop
+
+Play modded and Play standard show a spinner with Launching while preparing and waiting for the actual game process. Once it appears, the selected button becomes **■ Stop Game**. The other launch mode is disabled while launching or playing. Controls follow the game across profiles and tabs, reset after a natural exit, and recover after launch errors or cancellation.
+
+Stop Game asks the matching game window to close normally and shows Stopping until Windows confirms it exited. If the game keeps an exit/save prompt open, the controls explain that it is still running. No forced process termination is used. Process detection uses the selected or detected installation folder; choose the game folder in Settings if the launcher cannot locate it. Standard play is not counted as modded playtime.
