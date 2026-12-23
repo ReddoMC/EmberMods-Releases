@@ -1,3 +1,8 @@
+EmberMods v1.1.8
+
+- Replace the custom-mod picker buttons with one Import custom mod option.
+- Explain how to prepare and select a complete mod folder before opening the folder picker.
+
 EmberMods v1.1.7
 
 - Flame and snow animate in normal and maximized active windows; pause only when minimized or inactive.

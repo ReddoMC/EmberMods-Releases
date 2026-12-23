@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.7/EmberMods-Setup-1.1.7-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.8/EmberMods-Setup-1.1.8-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -151,7 +151,7 @@ gradient each frame; pointer updates are localized and capped at about 30 Hz.
 
 ## Releases and trust
 
-v1.1.7 includes a signed `update.json` for the published Windows installer and
+v1.1.8 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
@@ -169,7 +169,7 @@ Original application source is under [MIT](LICENSE). Catalog data and fallback c
 
 ### Custom mods
 
-In a game's **My mods** tab, drop a mod ZIP, loose file, or folder, or use **Add custom mods** / **Add mod folder**. Import a multi-file mod as one folder or ZIP so its companion files stay together. The preview reads common JSON manifests, a bundled README, and `icon.png`, `icon.jpg`, or `icon.webp`; missing details fall back to the filename and Ember icon. Every local package has a visible **Imported** tag and supports normal enable, disable, and remove actions. Changes apply on the next modded launch.
+In a game's **My mods** tab, drop a mod ZIP, loose file, or folder, or use **Import custom mod**. Read the instructions, then choose the folder containing all files for one mod. Extract downloaded ZIPs before selecting their mod folder. Import a multi-file mod as one folder or ZIP so its companion files stay together. The preview reads common JSON manifests, a bundled README, and `icon.png`, `icon.jpg`, or `icon.webp`; missing details fall back to the filename and Ember icon. Every local package has a visible **Imported** tag and supports normal enable, disable, and remove actions. Changes apply on the next modded launch.
 
 Imported files use the selected game's existing loader routes, including BepInEx, MelonLoader, GDWeave, Godot Mod Loader, Northstar, Lovely, Unity Mod Manager, BepisLoader, Rivet, Return of Modding, Shimloader, and native mod folders. The mod must support that game and loader, and required loaders/dependencies must be installed separately. Local packages are kept in the mod cache and are not automatically updated from Thunderstore. Source files are left untouched.
 
