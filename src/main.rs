@@ -9,6 +9,8 @@ mod profiles;
 mod profile_actions;
 mod r2;
 mod steam;
+mod epic;
+mod launch_options;
 mod update;
 mod versions;
 include!(concat!(env!("OUT_DIR"), "/covers.rs"));
@@ -306,6 +308,7 @@ fn steam_folder(g: &V) -> Option<PathBuf> {
             })
         })
 }
+fn detected_folder(g: &V) -> Option<PathBuf> {steam_folder(g).or_else(||epic::detect(g))}
 const OLD_IL: &str = "BepInEx/core/BepInEx.IL2CPP.dll";
 const BACKEND: &str = "[UnityDoorstop]\r\nenabled=false\r\n; EmberMods managed\r\n[MonoBackend]\r\nruntimeLib=mono\\MonoBleedingEdge\\EmbedRuntime\\mono-2.0-sgen.dll\r\nconfigDir=mono\\MonoBleedingEdge\\etc\r\ncorlibDir=mono\\Managed\r\n";
 fn managed_cfg(active: &Path) -> Result<&'static str> {
@@ -432,6 +435,7 @@ fn game_folder(g: &V, folder: &str) -> Result<V> {
         options.insert(0, path.parent().unwrap().to_owned())
     }
     for dir in options {
+        if epic::executable(g,&dir).is_some(){return Ok(json!(dir));}
         for exe in g["exe"]
             .as_array()
             .unwrap()
@@ -455,10 +459,23 @@ fn game_folder(g: &V, folder: &str) -> Result<V> {
 fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let op = s(&input["op"]);
     let id = input["id"].as_u64().unwrap_or(0) as usize;
-    let g = &games[id];
-    ensure!(g.is_object(), "Unknown game");
+    let mut game=games[id].clone();
+    ensure!(game.is_object(), "Unknown game");
+    if let Some(exe)=epic::executable(&game,Path::new(s(&input["folder"]))) {
+        if let Some(name)=exe.file_name().and_then(|n|n.to_str()) {
+            let list=game["exe"].as_array_mut().context("Missing executable list")?;
+            if !list.iter().any(|e|s(e).eq_ignore_ascii_case(name)){list.push(json!(name));}
+        }
+    }
+    let g=&game;
     if op == "openRequest" { return opening::next(root, games); }
-    if op == "installed" { return Ok(steam::installed(games)); }
+    if op == "installed" {
+        let mut installed=steam::installed(games);
+        for (key,value) in epic::installed(games).as_object().into_iter().flatten() {installed.as_object_mut().unwrap().entry(key.clone()).or_insert_with(||value.clone());}
+        return Ok(installed);
+    }
+    if op == "launchSettings" {return launch_options::settings(root,id,g,Path::new(s(&input["folder"])));}
+    if op == "validateLaunchOptions" {launch_options::split(s(&input["options"]))?;return Ok(json!(true));}
     if op == "activity" {
         return Ok(activity::snapshot());
     }
@@ -486,7 +503,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         return profiles::preview(g, input["code"].as_str());
     }
     if op == "detect" {
-        return Ok(json!(steam_folder(g)));
+        return Ok(json!(detected_folder(g)));
     }
     if op == "index" {
         return remote(s(&g["url"]));
@@ -646,6 +663,15 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 !steam.is_empty() && steam.bytes().all(|c| c.is_ascii_digit()),
                 "Set your game folder first"
             );
+            if let Some(dir)=detected_folder(g) {
+                let exe=epic::executable(g,&dir).or_else(||g["exe"].as_array()?.iter().map(s).filter(|n|n.to_ascii_lowercase().ends_with(".exe")).map(|n|dir.join(n)).find(|p|p.is_file())).context("Game executable missing")?;
+                let mut cmd=steam::root().and_then(|root|steam::game_command(&root,steam,&dir,steam::suffix(g))).unwrap_or_else(||{let mut cmd=Command::new(exe);cmd.current_dir(&dir);cmd});
+                cmd.args(launch_options::arguments(root,id,g,&dir)?);
+                if kind=="bepinex" {if let Ok(door)=Doorstop::read(&dir){cmd.args([door.enable(),"false"]);}}
+                else {loaders::arguments(kind,&profile.join("active"),&mut cmd,false)?;}
+                cmd.spawn()?;return Ok(json!(true));
+            }
+            ensure!(launch_options::arguments(root,id,g,Path::new(""))?.is_empty(),"Choose an installation folder to use custom launch options");
             Command::new("explorer.exe")
                 .arg(format!("steam://rungameid/{steam}"))
                 .spawn()?;
@@ -657,11 +683,12 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 "Enter a local game folder like D:\\Games\\Valheim"
             );
             let dir = Path::new(folder);
+            let user_options=if matches!(op,"launch"|"plain") {launch_options::arguments(root,id,g,dir)?}else{Vec::new()};
             if kind != "bepinex" && op == "remove" {
                 loaders::deploy(g, &profile, dir, None, false)?;
                 return Ok(json!(true));
             }
-            let exe = g["exe"]
+            let exe = epic::executable(g,dir).or_else(||g["exe"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -677,7 +704,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 })
                 .find(|x| {
                     x.is_file() && x.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
-                })
+                }))
                 .context("Game executable missing. Check the game folder.")?;
             if kind != "bepinex" {
                 let modded = op != "plain";
@@ -692,7 +719,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     exe
                 };
                 let mut cmd = Command::new(&program);
-                cmd.current_dir(program.parent().unwrap());
+                cmd.current_dir(program.parent().unwrap()).args(&user_options);
                 loaders::arguments(kind, &active, &mut cmd, modded)?;
                 running::guard(g, dir, op, &input)?;
                 loaders::deploy(
@@ -724,6 +751,10 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 return Ok(json!(true));
             }
 
+            if op=="plain" {
+                if let Some(steam)=steam::root().and_then(|root|steam::game_command(&root,s(&g["steam"]),dir,steam::suffix(g))){cmd=steam;}
+                cmd.args(&user_options);
+            }
             if g["loader"] == "bepinex"
                 && op == "plain"
                 && let Ok(door) = Doorstop::read(dir)
@@ -786,7 +817,8 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 } else {
                     log.info("No matching Steam installation. Starting the game executable.");
                 }
-                cmd.args(launch_args(&active, il2cpp, door));
+                if epic::for_folder(g,dir).is_some(){log.info("Epic Games installation detected. Applying this game's launch options.");}
+                cmd.args(&user_options).args(launch_args(&active, il2cpp, door));
                 log.start(&profile, &mut cmd)?;
                 activity::launched(id, g, dir);
                 Ok(json!({"launched":true,"loaderBackedUp":backed_up}))
@@ -861,7 +893,7 @@ fn start() -> Result<()> {
     };
     let root = PathBuf::from(env::var("LOCALAPPDATA")?).join("EmberMods");
     fs::create_dir_all(&root)?;
-    let testing = env::args().any(|arg| matches!(arg.as_str(), "--desktop-test" | "--audio-test" | "--no-browser"));
+    let testing = env::args().any(|arg| matches!(arg.as_str(), "--desktop-test" | "--audio-test" | "--effects-test" | "--no-browser"));
     let instance = if testing { None } else {
         opening::enqueue(&root)?;
         match opening::Instance::acquire(&root)? { Some(instance) => Some(instance), None => return Ok(()) }
@@ -871,11 +903,12 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.1.4 {origin}");
+        println!("EmberMods 1.1.5 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
-    let test = audio_test || env::args().any(|a| a == "--desktop-test");
+    let effects_test=env::args().any(|a|a=="--effects-test");
+    let test = audio_test || effects_test || env::args().any(|a| a == "--desktop-test");
     let webdata = root.join("WebView");
     fs::create_dir_all(&webdata)?;
     let url = format!("{origin}/");
@@ -893,11 +926,12 @@ fn start() -> Result<()> {
         .with_min_inner_size(LogicalSize::new(780., 560.))
         .build(&events)?;
     let mut context = wry::WebContext::new(Some(webdata));
+    let app_proxy=proxy.clone();
     let mut builder = wry::WebViewBuilder::new_with_web_context(&mut context)
         .with_background_color((9, 9, 11, 255))
         .with_url(url.clone())
         .with_ipc_handler(move |message| {
-            let _ = proxy.send_event(message.body().to_owned());
+            let _ = app_proxy.send_event(message.body().to_owned());
         })
         .with_navigation_handler(move |link| link == url)
         .with_new_window_req_handler(|link, _| {
@@ -909,12 +943,14 @@ fn start() -> Result<()> {
     if test {
         let script = if audio_test {
             "addEventListener('DOMContentLoaded',()=>{const a=new Audio('/sound.mp3');a.preload='auto';a.oncanplay=()=>window.ipc.postMessage('ready');a.onerror=()=>window.ipc.postMessage('audio-error');a.load()})"
-        } else {
+        } else if effects_test {include_str!("../tests/effects-window.js")} else {
             "setInterval(()=>{if(document.querySelectorAll('.tile').length===234)window.ipc.postMessage('ready')},200)"
         };
         builder=builder.with_initialization_script(script).with_ipc_handler(move |msg| {
-            if msg.body()=="ready" { println!("{}", if audio_test { "Bundled soundtrack decoded" } else { "Desktop library ready" }); std::process::exit(0); }
+            if msg.body()=="ready" { println!("{}", if audio_test { "Bundled soundtrack decoded" } else if effects_test {"Native maximize/restore/minimize effects gating passed"} else { "Desktop library ready" }); std::process::exit(0); }
             if msg.body()=="audio-error" { eprintln!("Bundled soundtrack could not be decoded"); std::process::exit(1); }
+            if msg.body().starts_with("effects-error:"){eprintln!("{}",msg.body());std::process::exit(1);}
+            let _=proxy.send_event(msg.body().to_owned());
         });
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_secs(30));
@@ -922,15 +958,18 @@ fn start() -> Result<()> {
         });
     }
     let view = builder.build(&window)?;
-    if !test {
-        window.set_visible(true)
-    }
+    if !test || effects_test {window.set_visible(true);}
+    if effects_test {window.set_focus();}
+    let mut last_effects=None;
     events.run(move |event, _, flow| {
         let _keep_alive = (&view, &window, &context, &instance);
         *flow = ControlFlow::Wait;
+        let effects_requested=matches!(&event,Event::UserEvent(action) if action=="effects-state");
+        let effects_changed=matches!(&event,Event::WindowEvent{event:WindowEvent::Focused(_)|WindowEvent::Resized(_)|WindowEvent::Moved(_),..});
         if let Event::UserEvent(ref action) = event {
             use tao::window::ResizeDirection::*;
             match action.as_str() {
+                "effects-state" => (),
                 "show" => { window.set_visible(true); window.set_minimized(false); },
                 "min" => window.set_minimized(true),
                 "max" => window.set_maximized(!window.is_maximized()),
@@ -953,6 +992,14 @@ fn start() -> Result<()> {
                     let _ = window.drag_resize_window(dir);
                 }
                 _ => (),
+            }
+        }
+        if effects_requested || effects_changed || matches!(&event,Event::UserEvent(a) if matches!(a.as_str(),"max"|"min"|"show")) {
+            let state=(window.is_maximized(),window.is_focused(),window.is_minimized());
+            if effects_requested || last_effects!=Some(state) {
+                last_effects=Some(state);
+                let payload=json!({"maximized":state.0,"focused":state.1,"minimized":state.2});
+                let _=view.evaluate_script(&format!("window.dispatchEvent(new CustomEvent('ember-window-state',{{detail:{payload}}}))"));
             }
         }
         if let Event::WindowEvent {

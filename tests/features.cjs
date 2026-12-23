@@ -52,7 +52,7 @@ w.fetch=async(_,args)=>{
  if(m.op==='switchDeveloperVersion')return {ok:true,json:async()=>({legacy:true})}
  if(m.op==='developerMode')return {ok:true,json:async()=>true}
  if(m.op==='developerVersions')return {ok:true,json:async()=>[{tag:'v1.2.0',draft:true,beta:false,legacy:false,installable:true},{tag:'v1.1.1',draft:false,beta:true,legacy:false,installable:true},{tag:'v0.5.0',draft:false,beta:false,legacy:true,installable:true}]}
- const result={installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.emberpack',previewImport:importFixture,browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ const result={launchSettings:{epic:true,defaultOptions:"-EpicPortal",options:"-EpicPortal",custom:false},validateLaunchOptions:true,installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.emberpack',previewImport:importFixture,browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
 }
@@ -62,6 +62,21 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await require('./catalog.cjs')(JSDOM,html)
  w.eval($('script').textContent);await wait()
  assert($('#startup').hidden)
+ Object.defineProperty(w.document,'hidden',{value:false,configurable:true})
+ const nativeWindow=(maximized,focused=true,minimized=false)=>w.dispatchEvent(new w.CustomEvent('ember-window-state',{detail:{maximized,focused,minimized}}))
+ nativeWindow(false);assert.equal(w.document.body.dataset.effects,'paused')
+ nativeWindow(true);assert.equal(w.document.body.dataset.effects,'running')
+ w.document.body.dataset.glow='vivid'
+ w.dispatchEvent(new w.MouseEvent('pointermove',{clientX:8,clientY:70}));await new Promise(r=>setTimeout(r,50))
+ assert.equal($('#borderGlow').style.getPropertyValue('--pointer-x'),'8px')
+ assert.equal(w.document.documentElement.style.getPropertyValue('--pointer-x'),'')
+ nativeWindow(false);const stoppedPointer=$('#borderGlow').style.getPropertyValue('--pointer-x')
+ w.dispatchEvent(new w.MouseEvent('pointermove',{clientX:9,clientY:40}));await wait()
+ assert.equal($('#borderGlow').style.getPropertyValue('--pointer-x'),stoppedPointer)
+ nativeWindow(true,false);assert.equal(w.document.body.dataset.effects,'paused')
+ nativeWindow(true,true,true);assert.equal(w.document.body.dataset.effects,'paused')
+ nativeWindow(false);w.document.body.dataset.glow='off'
+
  assert.equal($('.tile').dataset.id,'0') // Default: last played before alphabetically earlier unplayed game
  await click('[data-star="1"]');assert.equal($('.tile').dataset.id,'1') // Favorites outrank playtime
  await click('[data-star="1"]');assert.equal($('.tile').dataset.id,'0')
@@ -214,6 +229,11 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
 
  await click('nav button:nth-child(5)');await click('#browseDir');await click('#save')
  assert.equal(saved[0].folder,'D:\\Example')
+ assert.equal($('#launchOptions').value,'-EpicPortal')
+ $('#launchOptions').value='-EpicPortal --name "A B"';await click('#saveLaunchOptions')
+ assert.equal(saved[0].launchOptions,'-EpicPortal --name "A B"')
+ $('#launchOptions').value='';await click('#saveLaunchOptions');assert.equal(saved[0].launchOptions,'')
+ await click('#resetLaunchOptions');assert.equal(saved[0].launchOptions,undefined);assert.equal($('#launchOptions').value,'-EpicPortal')
  await click('#settings')
  await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));assert($('#systemSettings').textContent.includes('Made by Reddo (AI-Assisted)'));await click('[data-pref="appearance"]')
  assert($('#developerPanel').hidden)
@@ -243,13 +263,13 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal($('#color-primary').value,'#e74858')
  assert.equal($('#snowfall'),null)
  $('#pref-snow').value='on';$('#pref-snow').dispatchEvent(new w.Event('change'))
- assert.equal(w.document.querySelectorAll('#snowfall i').length,48)
+ assert.equal(w.document.querySelectorAll('#snowfall i').length,32)
  assert.equal($('#snowfall').getAttribute('aria-hidden'),'true')
  await click('#optionsCancel');assert.equal($('#snowfall'),null)
  await click('#settings');$('#pref-snow').value='on';$('#pref-snow').dispatchEvent(new w.Event('change'));await click('#optionsSave')
  assert.equal(saved.preferences.snow,'on')
  await click('#settings');$('#pref-snow').value='off';$('#pref-snow').dispatchEvent(new w.Event('change'));assert.equal($('#snowfall'),null)
- await click('#optionsCancel');assert.equal(w.document.querySelectorAll('#snowfall i').length,48)
+ await click('#optionsCancel');assert.equal(w.document.querySelectorAll('#snowfall i').length,32)
  await click('#settings');$('#pref-snow').value='off';$('#pref-snow').dispatchEvent(new w.Event('change'))
  await click('[data-palette="blue"]');await click('#optionsSave')
  assert.equal(saved.preferences.snow,'off');assert.equal($('#snowfall'),null)

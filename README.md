@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.1.4 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.4/EmberMods-Setup-1.1.4-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.5/EmberMods-Setup-1.1.5-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -33,6 +33,22 @@ To distribute a beta, mark its GitHub release as a prerelease; to keep a build
 private, leave it as a draft. Normal updater notifications use only the latest
 stable release and continue to require the publisher signature. Publishing older
 legacy builds must keep **Set as latest release** unchecked.
+
+## Epic installs and launch options
+
+Automatic folder detection and the Installed shelf include Epic's installed-game
+manifests. When the selected game folder matches an Epic installation, the
+launch defaults include `-EpicPortal` and any base launch command from that manifest.
+No Epic account tokens or web caches are read. Steam and user-selected folders
+are matched against their actual installation paths before choosing store defaults.
+
+Open the game's **Settings → Launch options** to edit arguments for both modded
+and standard launches. Quote values containing spaces. Saving an empty field
+removes detected arguments; **Use detected defaults** returns to automatic choices.
+Options are stored per game, shared across its profiles, and passed directly to
+the game/Steam as arguments. The profile's loader arguments are appended automatically.
+This adds Epic detection and the requested `-EpicPortal` default; Epic authentication
+and individual games still require their normal launcher installation/sign-in.
 
 ## Existing BepInEx installations
 
@@ -127,12 +143,15 @@ remain maintainer operations using the existing release identity.
 
 The **Christmas** preset in Appearance combines a red accent, evergreen panels and
 matching red/green/gold flames. **Falling snow** is a separate saved on/off setting:
-small white particles fall continuously while enabled and do not intercept clicks.
-Snow pauses for reduced motion and when the app is in the background.
+small white particles fall while the window is maximized and active, without
+intercepting clicks. Restored, minimized, hidden or unfocused windows keep a static
+flame border and hide snow. Reduced motion keeps effects static. The glow moves a
+pre-rendered gradient under a stationary mask instead of repainting a window-sized
+gradient each frame; pointer updates are localized and capped at about 30 Hz.
 
 ## Releases and trust
 
-v1.1.4 includes a signed `update.json` for the published Windows installer and
+v1.1.5 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against

@@ -1,3 +1,10 @@
+WHAT'S NEW IN 1.1.5
+- Flame gradients use composited transforms instead of continuous full-window repaints.
+- Effects animate only in maximized, focused windows. Restored/inactive windows keep a static border and hide snow.
+- Fewer snow particles and throttled, localized pointer highlights reduce rendering work.
+- Detect Epic Games installations and include -EpicPortal in their editable defaults.
+- Game Settings has launch options shared across profiles; use detected defaults or save your own, including an empty value.
+
 WHAT'S NEW IN 1.1.4
 - Christmas theme preset with festive red/green/gold flame colors.
 - Appearance > Falling snow adds continuous white particles, with live preview and saved on/off control.
@@ -27,7 +34,7 @@ Changes in 1.1.0
 - Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
 - Version switching preserves profiles and backs up library/playtime settings.
 
-Ember Mods 1.1.4 | Windows x64 desktop preview
+Ember Mods 1.1.5 | Windows x64 desktop preview
 
 Use the three-dot button beside a game profile to rename, duplicate, open its folder or delete it. Copies include mod versions, disabled states and configs. Keep at least one profile per game.
 
