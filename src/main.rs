@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod catalog;
 mod custom_mods;
+mod window_effects;
 mod bootstrap;
 #[cfg(test)]
 mod compatibility;
@@ -917,7 +918,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.1.6 {origin}");
+        println!("EmberMods 1.1.7 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -983,15 +984,30 @@ fn start() -> Result<()> {
     if !test || effects_test {window.set_visible(true);}
     if effects_test {window.set_focus();}
     let mut last_effects=None;
-    events.run(move |event, _, flow| {
+    let mut next_effects=std::time::Instant::now();
+    let mut effects_other:Option<tao::window::Window>=None;
+    events.run(move |event, target, flow| {
         let _keep_alive = (&view, &window, &context, &instance);
-        *flow = ControlFlow::Wait;
+        // Child HWND focus changes can suppress Tao focus events. Reconcile at
+        // low frequency; unchanged state never triggers a WebView update.
+        let effects_tick=std::time::Instant::now()>=next_effects;
+        if effects_tick {next_effects=std::time::Instant::now()+std::time::Duration::from_millis(750);}
+        *flow = ControlFlow::WaitUntil(next_effects);
         let effects_requested=matches!(&event,Event::UserEvent(action) if action=="effects-state");
         let effects_changed=matches!(&event,Event::WindowEvent{event:WindowEvent::Focused(_)|WindowEvent::Resized(_)|WindowEvent::Moved(_),..});
         if let Event::UserEvent(ref action) = event {
             use tao::window::ResizeDirection::*;
             match action.as_str() {
                 "custom-drop" => {let _=view.evaluate_script("window.dispatchEvent(new CustomEvent('ember-mod-drop'))");},
+                "effects-webview-focus" if effects_test => {
+                    if let Some(other)=&effects_other {other.set_visible(false);}
+                    window.set_focus();let _=view.focus();
+                },
+                "effects-other-window" if effects_test => {
+                    if let Ok(other)=WindowBuilder::new().with_title("Effects inactivity test").with_inner_size(LogicalSize::new(240.0,160.0)).build(target) {
+                        other.set_focus();effects_other=Some(other);
+                    }
+                },
                 "effects-state" => (),
                 "show" => { window.set_visible(true); window.set_minimized(false); },
                 "min" => window.set_minimized(true),
@@ -1017,8 +1033,8 @@ fn start() -> Result<()> {
                 _ => (),
             }
         }
-        if effects_requested || effects_changed || matches!(&event,Event::UserEvent(a) if matches!(a.as_str(),"max"|"min"|"show")) {
-            let state=(window.is_maximized(),window.is_focused(),window.is_minimized());
+        if effects_tick || effects_requested || effects_changed || matches!(&event,Event::UserEvent(a) if matches!(a.as_str(),"max"|"min"|"show")) {
+            let state=window_effects::state(&window);
             if effects_requested || last_effects!=Some(state) {
                 last_effects=Some(state);
                 let payload=json!({"maximized":state.0,"focused":state.1,"minimized":state.2});

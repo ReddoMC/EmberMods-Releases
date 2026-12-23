@@ -1,3 +1,9 @@
+EmberMods v1.1.7
+
+- Flame and snow animate in normal and maximized active windows; pause only when minimized or inactive.
+- Use Windows foreground state so WebView2 child keyboard focus no longer leaves decorations paused.
+- Keep optimized composited rendering and resume effects after switching back or restoring the app.
+
 EmberMods v1.1.6
 
 - Add local mod ZIPs, loose files and folders by dropping them into My mods or using file/folder pickers.

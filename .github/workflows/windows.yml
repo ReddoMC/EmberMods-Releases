@@ -101,10 +101,10 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.run_checks
         shell: pwsh
         run: |
-          $app=Start-Process target/release/embermods-preview.exe -ArgumentList '--effects-test' -PassThru
+          $app=Start-Process target/release/embermods-preview.exe -ArgumentList '--effects-test' -RedirectStandardOutput .dependencies/effects-test.out -RedirectStandardError .dependencies/effects-test.err -PassThru
           if (!$app.WaitForExit(45000)) { $app.Kill(); throw 'Native effect state test timed out' }
-          if ($app.ExitCode -ne 0) { throw "Native effect state test failed: $($app.ExitCode)" }
-          Write-Output '::notice::Native effect states passed: maximize, restore, minimize and return'
+          if ($app.ExitCode -ne 0) { throw "Native effect state test failed: $($app.ExitCode) $(Get-Content .dependencies/effects-test.err -Raw)" }
+          Write-Output '::notice::Native effects passed: visible normal/maximized decorations, WebView child focus, foreground changes, minimize/resume and reduced-motion behavior'
       - name: Set up WiX 3
         shell: pwsh
         run: |
