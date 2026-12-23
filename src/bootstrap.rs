@@ -285,7 +285,9 @@ pub fn install(profile: &Path, active: &Path, game: &Path, consent: Option<&str>
     let dir = base.join(&generation);
     write_snapshot(&dir.join("before"), &before)?;
     write_snapshot(&dir.join("after"), &after)?;
-    let original = if let Some(state) = &old {
+    let original = if let Some(state) = &old
+        && !matches!(status, Status::Conflict(_))
+    {
         state.original.clone()
     } else {
         let original = if legacy_owned(profile, active, &before) {
@@ -471,6 +473,23 @@ mod tests {
         assert_eq!(read_pair(&game)?, desired(&active)?);
         remove(&profile, &active, &game)?;
         assert_eq!(read_pair(&game)?, [None, None]);
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+    #[test]
+    fn newly_confirmed_external_edits_become_the_restore_point() -> Result<()> {
+        let (root, profile, game) = fixture()?;
+        let active = profile.join("active");
+        fs::write(game.join(NAMES[0]), b"first-external-dll")?;
+        let confirmed = consent(&profile, &active, &game)?;
+        install(&profile, &active, &game, Some(&confirmed))?;
+        fs::write(game.join(NAMES[0]), b"a-different-manager-dll")?;
+        fs::write(game.join(NAMES[1]), b"a-different-manager-config")?;
+        let latest = read_pair(&game)?;
+        let confirmed = consent(&profile, &active, &game)?;
+        install(&profile, &active, &game, Some(&confirmed))?;
+        remove(&profile, &active, &game)?;
+        assert_eq!(read_pair(&game)?, latest);
         fs::remove_dir_all(root)?;
         Ok(())
     }
