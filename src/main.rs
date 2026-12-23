@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod catalog;
+mod bootstrap;
 #[cfg(test)]
 mod compatibility;
 mod loaders;
@@ -379,63 +380,8 @@ fn launch_args(active: &Path, il2cpp: bool, door: Doorstop) -> Vec<std::ffi::OsS
     }
     args
 }
-fn check_loader(active: &Path, dir: &Path) -> Result<&'static str> {
-    let dll = dir.join("winhttp.dll");
-    let ini = dir.join("doorstop_config.ini");
-
-    if !dll.exists() && !ini.exists() {
-        return Ok("New loader required on launch");
-    }
-    ensure!(
-        fs::read(&dll).ok() == Some(fs::read(active.join("winhttp.dll"))?),
-        "Existing winhttp.dll differs. No game files changed."
-    );
-    let cfg = fs::read(&ini).context("Existing loader configuration missing")?;
-    if cfg == managed_cfg(active)?.as_bytes() {
-        return Ok("EmberMods loader");
-    }
-    ensure!(
-        cfg == fs::read(active.join("doorstop_config.ini"))?,
-        "Existing loader configuration differs. No game files changed."
-    );
-    Ok("Compatible external loader")
-}
 const MANAGED: &str = "[General]\r\nenabled=false\r\n; EmberMods managed\r\n";
 
-fn bootstrap(active: &Path, game: &Path, remove: bool) -> Result<()> {
-    let dll = game.join("winhttp.dll");
-    let ini = game.join("doorstop_config.ini");
-    let bytes = fs::read(active.join("winhttp.dll"))?;
-    let cfg = managed_cfg(active)?;
-
-    if dll.exists() || ini.exists() {
-        ensure!(
-            fs::read(&dll).ok().as_ref() == Some(&bytes)
-                && fs::read_to_string(&ini).ok().as_deref() == Some(cfg),
-            "Existing loader detected. EmberMods will not overwrite it."
-        );
-        if remove {
-            fs::remove_file(dll)?;
-            fs::remove_file(ini)?
-        }
-    } else if !remove {
-        fs::File::create_new(&ini)?.write_all(cfg.as_bytes())?;
-        let mut output = match fs::File::create_new(&dll) {
-            Ok(f) => f,
-            Err(err) => {
-                let _ = fs::remove_file(&ini);
-                return Err(err.into());
-            }
-        };
-        if let Err(err) = output.write_all(&bytes) {
-            drop(output);
-            let _ = fs::remove_file(&dll);
-            let _ = fs::remove_file(&ini);
-            return Err(err.into());
-        }
-    }
-    Ok(())
-}
 fn readme(full: &str) -> Result<V> {
     use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
     let (a, b, v) = package(full)?;
@@ -555,6 +501,12 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
             ensure!(input["confirmed"] == true, "Confirm installation first");
             versions::install(root, s(&input["tag"]), s(&input["token"]))
         };
+    }
+    if op == "loaderBackups" {
+        let folder=root.join(id.to_string()).join("_bepinex-bootstrap");
+        fs::create_dir_all(&folder)?;
+        Command::new("explorer.exe").arg(folder).spawn()?;
+        return Ok(json!(true));
     }
     if op == "checkUpdate" {
         return update::check();
@@ -766,17 +718,8 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
             }
             let mut cmd = Command::new(exe);
             cmd.current_dir(dir);
-            if op == "remove" && dir.join("doorstop_config.ini").exists() {
-                ensure!(
-                    matches!(
-                        fs::read_to_string(dir.join("doorstop_config.ini"))?.as_str(),
-                        MANAGED | LEGACY | BACKEND
-                    ),
-                    "This loader belongs to another installation. Left untouched."
-                );
-            }
             if op == "remove" {
-                bootstrap(&profile.join("active"), dir, true)?;
+                bootstrap::remove(&profile, &profile.join("active"), dir)?;
                 loaders::deploy(g, &profile, dir, None, false)?;
                 return Ok(json!(true));
             }
@@ -817,18 +760,20 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     !il2cpp || dir.join("GameAssembly.dll").is_file(),
                     "IL2CPP pack selected but GameAssembly.dll is missing. Check the game folder and loader."
                 );
-                let status = check_loader(&active, dir)?;
+                let status = bootstrap::inspect(&profile, &active, dir)?;
+                if let Some(conflict)=status.conflict() {
+                    if op=="check" || input["replaceLoaderToken"].as_str()!=conflict["token"].as_str() { return Ok(conflict); }
+                }
                 if legacy_il {
                     if op != "check" { running::guard(g, dir, op, &input)?; }
                     loaders::deploy(g, &profile, dir, Some(&active), op == "check")?;
                 }
                 if op == "check" {
-                    return Ok(json!(status));
+                    return Ok(json!(status.message()));
                 }
                 running::guard(g, dir, op, &input)?;
-                if status != "Compatible external loader" {
-                    bootstrap(&active, dir, false)?;
-                }
+                let backed_up=bootstrap::install(&profile,&active,dir,input["replaceLoaderToken"].as_str())?;
+                if backed_up { if let Some(log)=&session {log.info("Existing loader backed up. Use Remove / restore loader in game Settings to restore it.");} }
                 let log = session.as_ref().context("Missing launch session")?;
                 if let Some(steam) =
                     steam::root().and_then(|root| steam::game_command(&root, s(&g["steam"]), dir, steam::suffix(g)))
@@ -844,7 +789,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 cmd.args(launch_args(&active, il2cpp, door));
                 log.start(&profile, &mut cmd)?;
                 activity::launched(id, g, dir);
-                Ok(json!(true))
+                Ok(json!({"launched":true,"loaderBackedUp":backed_up}))
             })();
             if let (Some(log), Err(e)) = (&session, &result) {
                 log.error(&format!("{e:#}"));
@@ -926,7 +871,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.1.3 {origin}");
+        println!("EmberMods 1.1.4 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");
@@ -1206,12 +1151,12 @@ mod tests {
         assert!(plugin.is_file());
         let cfg = a.join("BepInEx/config/BepInEx.cfg");
         fs::write(&cfg, "edited")?;
-        bootstrap(&a, &game, false)?;
-        bootstrap(&a, &game, true)?;
+        bootstrap::install(&profile, &a, &game, None)?;
+        bootstrap::remove(&profile, &a, &game)?;
         let dll = game.join("winhttp.dll");
         assert!(!dll.exists());
         fs::write(&dll, "existing")?;
-        assert!(bootstrap(&a, &game, false).is_err());
+        assert!(bootstrap::install(&profile, &a, &game, None).is_err());
         assert_eq!(fs::read_to_string(dll)?, "existing");
         mods["Example-Mod"]["off"] = json!(true);
         prepare(&profile, &root, &mods)?;

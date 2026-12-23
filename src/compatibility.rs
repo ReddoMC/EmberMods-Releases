@@ -70,6 +70,21 @@ fn catalog_profiles() -> Result<()> {
                 let door = Doorstop::read(&active)?;
                 let args = launch_args(&active, il, door);
                 assert!(Path::new(&args[3]).is_file(), "Missing target for {}", g["name"]);
+                // Also exercise a previously modded game folder. Layout-only
+                // checks cannot detect bootstrap ownership/migration failures.
+                let original_dll=b"existing-different-doorstop";
+                let original_ini=b"existing-user-configuration";
+                fs::write(dir.join("winhttp.dll"),original_dll)?;
+                fs::write(dir.join("doorstop_config.ini"),original_ini)?;
+                let conflict=bootstrap::inspect(active.parent().unwrap(),&active,&dir)?;
+                let token=match conflict { bootstrap::Status::Conflict(t)=>t,_=>bail!("Missing migration option for {}",g["name"])};
+                assert_eq!(fs::read(dir.join("winhttp.dll"))?,original_dll);
+                bootstrap::install(active.parent().unwrap(),&active,&dir,Some(&token))?;
+                assert!(matches!(bootstrap::inspect(active.parent().unwrap(),&active,&dir)?,bootstrap::Status::Managed));
+                bootstrap::remove(active.parent().unwrap(),&active,&dir)?;
+                assert_eq!(fs::read(dir.join("winhttp.dll"))?,original_dll);
+                assert_eq!(fs::read(dir.join("doorstop_config.ini"))?,original_ini);
+                fs::remove_file(dir.join("winhttp.dll"))?;fs::remove_file(dir.join("doorstop_config.ini"))?;
                 if il && door == Doorstop::Legacy {
                     assert_eq!(args.len(), 4);
                     assert_eq!(managed_cfg(&active)?, BACKEND);

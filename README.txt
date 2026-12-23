@@ -1,3 +1,9 @@
+WHAT'S NEW IN 1.1.4
+- Existing BepInEx/Doorstop installations can be backed up and switched to the profile loader from Play modded.
+- EmberMods-owned loader files update automatically between packs and profiles.
+- Game Settings > Remove / restore loader restores the original DLL and config; Open loader backups shows the preserved copies.
+- Checks cover previously modded game folders, changed files, interrupted switches and rollback on locked files.
+
 WHAT'S NEW IN 1.1.3
 - Resolve older BepInEx dependency names across 42 game entries, including Silksong and Subnautica.
 - Support current MelonLoader packages and legacy IL2CPP runtimes for Crab Game and Nearly Dead.
@@ -19,7 +25,7 @@ Changes in 1.1.0
 - Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
 - Version switching preserves profiles and backs up library/playtime settings.
 
-Ember Mods 1.1.3 | Windows x64 desktop preview
+Ember Mods 1.1.4 | Windows x64 desktop preview
 
 Use the three-dot button beside a game profile to rename, duplicate, open its folder or delete it. Copies include mod versions, disabled states and configs. Keep at least one profile per game.
 

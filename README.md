@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.1.3 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.3/EmberMods-Setup-1.1.3-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.4 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.4/EmberMods-Setup-1.1.4-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -33,6 +33,21 @@ To distribute a beta, mark its GitHub release as a prerelease; to keep a build
 private, leave it as a draft. Normal updater notifications use only the latest
 stable release and continue to require the publisher signature. Publishing older
 legacy builds must keep **Set as latest release** unchecked.
+
+## Existing BepInEx installations
+
+When **Play modded** finds a different `winhttp.dll` or Doorstop configuration,
+choose **Back up and switch** to preserve both files before EmberMods installs the
+profile's bootstrap. Cancel leaves the existing files untouched. Subsequent
+profile and loader-version changes update files owned by EmberMods automatically.
+The original game's BepInEx plugins, configs and other files are kept in place.
+
+Use the game's **Settings → Remove / restore loader** to restore the original
+bootstrap, or **Open loader backups** to inspect saved copies. Backups and recovery
+records are under `%LOCALAPPDATA%\EmberMods\<game-id>\_bepinex-bootstrap`, outside
+individual profiles, so renaming/deleting a profile does not delete these backups.
+If another tool changes the installed files, EmberMods asks before switching them
+again and refuses to remove files it no longer recognizes.
 
 ## Build from source
 
@@ -112,7 +127,7 @@ remain maintainer operations using the existing release identity.
 
 ## Releases and trust
 
-v1.1.3 includes a signed `update.json` for the published Windows installer and
+v1.1.4 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against

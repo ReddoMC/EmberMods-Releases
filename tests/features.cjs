@@ -9,7 +9,7 @@ w.Audio=class {constructor(path){assert.equal(path,'/sound.mp3')}play(){played++
 function konami(target){for(const key of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'])target.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))}
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
 w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
-let downloads=0,launches=0,failLaunch=false,catalogActive=0,catalogPeak=0,measureCatalog=false
+let downloads=0,launches=0,failLaunch=false,loaderConflict=false,replacedLoader=false,catalogActive=0,catalogPeak=0,measureCatalog=false
 const windowMessages=[]
 w.ipc={postMessage:message=>windowMessages.push(message)}
 let written,exported,saved,imported,pendingRequest
@@ -19,7 +19,13 @@ const item={history:true,key:'Reddo-Mod',name:'Mod',description:'Example',owner:
 const catalog=[item]
 w.fetch=async(_,args)=>{
  const m=JSON.parse(args.body)
- if(m.op==='launch'){launches++;if(failLaunch)throw Error('Simulated launch failure')}
+ if(m.op==='launch'){
+  launches++;if(failLaunch)throw Error('Simulated launch failure')
+  if(loaderConflict){
+   if(!m.replaceLoaderToken)return {ok:true,json:async()=>({loaderConflict:true,token:'unchanged-files-token',message:'Existing loader needs migration'})}
+   assert.equal(m.replaceLoaderToken,'unchanged-files-token');replacedLoader=true;loaderConflict=false
+  }
+ }
  if(measureCatalog&&m.op==='index')return {ok:true,json:async()=>['1','2','3','4']}
  if(measureCatalog&&m.op==='chunk'){
   catalogPeak=Math.max(catalogPeak,++catalogActive)
@@ -291,6 +297,14 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(windowMessages.filter(m=>m==='min').length,1)
  assert($('#status').textContent.includes('Simulated launch failure'))
  failLaunch=false
+ loaderConflict=true
+ const minimizedBeforeMigration=windowMessages.filter(m=>m==='min').length
+ await click('#launch');assert.equal($('#modalTitle').textContent,'Switch the existing loader?')
+ assert($('#modalText').textContent.includes('back up winhttp.dll'))
+ $('#modal').returnValue='cancel';$('#modal').close();await wait()
+ assert.equal(replacedLoader,false);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration)
+ await click('#launch');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal(replacedLoader,true);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration+1)
  await click('nav button:first-child')
  measureCatalog=true
  await click('#refresh')
