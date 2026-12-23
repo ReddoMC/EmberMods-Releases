@@ -40,7 +40,13 @@ fn catalog_profiles() -> Result<()> {
         fs::write(dir.join(exe), b"")?;
         game_folder(g, dir.to_str().unwrap()).with_context(|| format!("folder {}", g["name"]))?;
         let packs = row["packs"].as_array().unwrap();
-        if id == 36 { assert!(packs.is_empty()); continue; }
+        if id == 36 {
+            assert_eq!(g["name"], "Disco Elysium");
+            assert!(packs.is_empty());
+            let err = api(&root, &games, json!({"op":"check","profile":"Default","id":id,"folder":dir,"mods":{}})).unwrap_err();
+            assert!(format!("{err:#}").contains("No enabled BepInEx pack"));
+            continue;
+        }
         assert!(!packs.is_empty() || g["loader"] == "none");
         for index in 0..packs.len().max(1) {
             let mut mods = json!({});
@@ -58,11 +64,50 @@ fn catalog_profiles() -> Result<()> {
             let before = fs::read_dir(&dir)?.count();
             if let Err(e) = api(&root, &games, json!({"op":"check","profile":"Default","id":id,"folder":dir,"mods":mods})) {
                 errors.push(format!("{} {}: {e:#}",g["name"],row["packs"][index]));
+            } else if g["loader"] == "bepinex" {
+                assert_eq!(before, fs::read_dir(&dir)?.count());
+                let active = root.join(id.to_string()).join("Default/active");
+                let door = Doorstop::read(&active)?;
+                let args = launch_args(&active, il, door);
+                assert!(Path::new(&args[3]).is_file(), "Missing target for {}", g["name"]);
+                if il && door == Doorstop::Legacy {
+                    assert_eq!(args.len(), 4);
+                    assert_eq!(managed_cfg(&active)?, BACKEND);
+                    let profile = active.parent().unwrap();
+                    loaders::deploy(g, profile, &dir, Some(&active), false)?;
+                    assert!(dir.join("mono/Managed/mscorlib.dll").is_file());
+                    assert!(!dir.join("BepInEx").exists());
+                    loaders::deploy(g, profile, &dir, None, false)?;
+                    assert!(!dir.join("mono/Managed/mscorlib.dll").exists());
+                    // Deployment may leave empty parent directories in the mock install.
+                    continue;
+                }
             }
             assert_eq!(before, fs::read_dir(&dir)?.count());
         }
     }
     fs::remove_dir_all(root)?;
     assert!(errors.is_empty(), "{}", errors.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn nested_steam_install() -> Result<()> {
+    let root = tests::scratch();
+    let game = json!({"id":28,"steam":"123","folder":"Chrono Ark/x64/Master"});
+    let base = root.join("steamapps/common/Someone's Game & DLC!");
+    let dir = base.join("x64/Master");
+    fs::create_dir_all(&dir)?;
+    fs::write(root.join("Steam.exe"), [])?;
+    let manifest = root.join("steamapps/appmanifest_123.acf");
+    fs::write(&manifest, "\"appid\" \"123\"\n\"installdir\" \"Someone's Game & DLC!\"\n\"StateFlags\" \"4\"")?;
+    let games = json!([game]);
+    let suffix = steam::suffix(&game);
+    assert_eq!(steam::installed_at(&root, &games)["28"], json!(base.join(suffix)));
+    assert!(steam::game_command(&root, "123", &dir, suffix).is_some());
+    assert!(steam::game_command(&root, "123", &base, suffix).is_none());
+    fs::write(manifest, "\"appid\" \"123\"\n\"installdir\" \"..\"\n\"StateFlags\" \"4\"")?;
+    assert!(steam::installed_at(&root, &games)["28"].is_null());
+    fs::remove_dir_all(root)?;
     Ok(())
 }
