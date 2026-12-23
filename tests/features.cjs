@@ -13,7 +13,7 @@ let gameTokens=[],closeCalls=0,plainLaunches=0,deferLaunch=false,finishLaunch,cl
 let downloads=0,launches=0,failLaunch=false,loaderConflict=false,replacedLoader=false,catalogActive=0,catalogPeak=0,measureCatalog=false
 const windowMessages=[]
 w.ipc={postMessage:message=>windowMessages.push(message)}
-let written,exported,saved,imported,pendingRequest,customSource,customCommits=0
+let written,exported,saved,imported,pendingRequest,customSource,customCommits=0,catalogMatch=false,verifiedFull=null,catalogDownloadFails=false
 const localMod={key:"Imported-test",full:"Imported-test-0.0.0",imported:true,name:"Local <mod>",owner:"Reddo",description:"Local <description>",icon:"/mark.svg",version:"Unknown",deps:[],size:123,downloads:0,updated:"",off:false}
 const importFixture={r2:true,profile:"Friends",mods:[{full:"Reddo-Mod-3.0.0",enabled:false},{full:"ReddoExtra-Second-2.1.0",enabled:true}],files:["example.cfg"]}
 const text='[Gameplay]\r\n## Help text\r\n# Default value: false\r\nEnabled = true\r\n# Setting type: Int32\r\n# Acceptable value range: From 1 to 10\r\nCount = 3\r\n# Acceptable values: Low, High\r\nMode = Low # keep me\r\n'
@@ -44,17 +44,18 @@ w.fetch=async(_,args)=>{
   await new Promise(resolve=>setTimeout(resolve,30));catalogActive--
   return {ok:true,json:async()=>[]}
  }
- if(m.op==='previewCustomMods'){customSource=m.source;return {ok:true,json:async()=>({token:'custom-token',game:0,mods:[localMod]})}}
+ if(m.op==='previewCustomMods'){verifiedFull=null;customSource=m.source;return {ok:true,json:async()=>({token:'custom-token',game:0,mods:[structuredClone(localMod)]})}}
+ if(m.op==='matchCustomMod'){assert.equal(m.key,localMod.key);assert.equal(m.full,item.key+'-'+item.versions[0][0]);if(catalogMatch)verifiedFull=m.full;return {ok:true,json:async()=>catalogMatch}}
  if(m.op==='commitCustomMods'){
   customCommits++;assert.equal(m.token,'custom-token');assert.deepEqual(m.expectedMods,saved[m.id].profiles[m.profile]);
-  const state=structuredClone(saved);state[m.id].profiles[m.profile][localMod.key]=localMod;saved=state;
+  const state=structuredClone(saved);if(verifiedFull){assert.equal(state[m.id].profiles[m.profile]['Reddo-Mod'].full,verifiedFull);delete state[m.id].profiles[m.profile][localMod.key]}else state[m.id].profiles[m.profile][localMod.key]=structuredClone(localMod);saved=state;
   return {ok:true,json:async()=>({state})}
  }
  if(m.op==='openRequest'){const result=pendingRequest||null;pendingRequest=null;return {ok:true,json:async()=>result}}
  if(m.op==='commitImport'){imported=m;return {ok:true,json:async()=>saved}}
  if(m.op==='writeCfg')written=m
  if(m.op==='export')exported=m
- if(m.op==='download')downloads++
+ if(m.op==='download'){if(catalogDownloadFails)throw Error('Offline');downloads++}
  if(m.op==='save')saved=m.state
  if(m.op==='profileAction'){
   const state=structuredClone(saved),game=state[m.id]
@@ -423,6 +424,20 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert($('#list [data-key="Imported-test"] .disabledTag'))
  await click('[data-key="Imported-test"] [data-op="delete"]');$('#modal').returnValue='ok';$('#modal').close();await wait()
  assert.equal(saved[0].profiles[saved[0].current]['Imported-test'],undefined)
+ const originalLocal={...localMod};localMod.name='Mod';localMod.owner='Reddo';localMod.version=item.versions[0][0]
+ catalogMatch=true
+ await click('#importCustomMod');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal($('#sheet .importedTag').textContent,'Thunderstore');assert($('#sheet').textContent.includes('Verified matching files'))
+ await click('#commitCustomMods');assert.equal(saved[0].profiles[saved[0].current]['Reddo-Mod'].full,item.key+'-'+item.versions[0][0])
+ assert.equal(saved[0].profiles[saved[0].current]['Imported-test'],undefined);assert.equal($('#list [data-key="Reddo-Mod"] .importedTag'),null)
+ catalogMatch=false
+ await click('#importCustomMod');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal($('#sheet .importedTag').textContent,'Imported');await click('#dismiss')
+ catalogDownloadFails=true
+ await click('#importCustomMod');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal($('#sheet .importedTag').textContent,'Imported');assert($('#sheet').textContent.includes('Could not verify'));await click('#dismiss')
+ catalogDownloadFails=false;Object.assign(localMod,originalLocal)
+ console.log('Thunderstore import recognition passed: verified catalog install without Imported duplication, modified/unverified fallback and offline fallback')
  console.log('Local imports passed: folder instructions/cancel and drop preview, cancel, escaped metadata, Imported tag, details, disable and remove')
  assert(windowMessages.every(message=>!message.startsWith('icon:')))
  console.log('Activity and settings passed: playtime, last played, unplayed games, sorting, glow preview/cancel/save, tracking privacy, launch and connection preferences')

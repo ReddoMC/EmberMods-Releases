@@ -332,7 +332,7 @@ fn make(path: &Path, kind: &str) -> Result<(V, Vec<u8>)> {
     ensure!(bytes.len() as u64 <= MAX, "Compressed mod exceeds 256 MiB");
     let hash = format!("{:x}", Sha256::digest(&bytes));
     let key = format!("Imported-{hash}");
-    let m = json!({"key":key,"full":format!("{key}-0.0.0"),"imported":true,"name":name,"owner":owner.chars().take(160).collect::<String>(),"description":description,"version":version.chars().take(80).collect::<String>(),"icon":icon,"deps":deps,"off":false,"downloads":0,"updated":"","size":bytes.len(),"url":""});
+    let m = json!({"key":key,"full":format!("{key}-0.0.0"),"imported":true,"sourceName":path.file_stem().and_then(|n|n.to_str()).unwrap_or(""),"name":name,"owner":owner.chars().take(160).collect::<String>(),"description":description,"version":version.chars().take(80).collect::<String>(),"icon":icon,"deps":deps,"off":false,"downloads":0,"updated":"","size":bytes.len(),"url":""});
     Ok((m, bytes))
 }
 pub fn preview(root: &Path, g: &V, source: &str) -> Result<V> {
@@ -399,6 +399,112 @@ pub fn preview(root: &Path, g: &V, source: &str) -> Result<V> {
     *PENDING.lock().unwrap() = Some((format!("{}:{token}", g["id"]), mods));
     Ok(preview)
 }
+fn payload_hashes(base: &Path) -> Result<BTreeMap<String, String>> {
+    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, String>) -> Result<()> {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                walk(base, &path, out)?;
+            } else {
+                out.insert(
+                    path.strip_prefix(base)?
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                        .to_ascii_lowercase(),
+                    format!("{:x}", Sha256::digest(fs::read(path)?)),
+                );
+            }
+        }
+        Ok(())
+    }
+    let mut out = BTreeMap::new();
+    walk(base, base, &mut out)?;
+    Ok(out)
+}
+fn equivalent(root: &Path, g: &V, local: &V, full: &str) -> Result<bool> {
+    let (owner, _, _) = package(full)?;
+    ensure!(owner != "Imported", "Choose a Thunderstore package");
+    let cache = root.join("Downloads");
+    let key = s(&local["key"]);
+    let original = fs::read(cache.join(format!("{}.zip", s(&local["full"]))))?;
+    ensure!(
+        format!("Imported-{:x}", Sha256::digest(&original)) == key,
+        "Imported mod cache changed; choose the original files again"
+    );
+    let remote = cache.join(format!("{full}.zip"));
+    let files = unwrap(read_entries(&remote)?, s(&g["loader"]));
+    if g["loader"] == "godotml" {
+        // ZIP timestamps and compression are irrelevant; compare actual files.
+        let local_files = read_entries(&cache.join(format!("{}.zip", s(&local["full"]))))?;
+        let payload = |files: BTreeMap<String, Vec<u8>>| {
+            files
+                .into_iter()
+                .filter(|(k, _)| {
+                    !matches!(
+                        k.to_ascii_lowercase().as_str(),
+                        "manifest.json"
+                            | "readme.md"
+                            | "changelog.md"
+                            | "icon.png"
+                            | "icon.jpg"
+                            | "icon.webp"
+                            | "license"
+                            | "license.txt"
+                    )
+                })
+                .map(|(k, v)| (k.to_ascii_lowercase(), format!("{:x}", Sha256::digest(v))))
+                .collect::<BTreeMap<_, _>>()
+        };
+        let local = payload(local_files);
+        return Ok(!local.is_empty() && local == payload(files));
+    }
+    let mut archive = zip::ZipWriter::new(Cursor::new(vec![]));
+    for (name, data) in files {
+        archive.start_file(name, SimpleFileOptions::default())?;
+        archive.write_all(&data)?;
+    }
+    let remote = archive.finish()?.into_inner();
+    let stage = root.join("_custom-match");
+    if stage.exists() {
+        fs::remove_dir_all(&stage)?;
+    }
+    let left = stage.join("local");
+    let right = stage.join("catalog");
+    fs::create_dir_all(&left)?;
+    fs::create_dir_all(&right)?;
+    let result = (|| -> Result<bool> {
+        stage_package(g, key, original, &left)?;
+        if g["loader"] == "bepinex" {
+            extract_imported(remote, &right, key)?;
+        } else {
+            loaders::unpack_imported(g, key, remote, &right)?;
+        }
+        let local = payload_hashes(&left)?;
+        Ok(!local.is_empty() && local == payload_hashes(&right)?)
+    })();
+    let _ = fs::remove_dir_all(stage);
+    result
+}
+pub fn match_thunderstore(root: &Path, g: &V, input: &V) -> Result<V> {
+    let mut pending = PENDING.lock().unwrap();
+    let (token, mods) = pending.as_mut().context("Choose the mod files again")?;
+    ensure!(
+        token == &format!("{}:{}", g["id"], s(&input["token"])),
+        "Import preview changed"
+    );
+    let local = mods
+        .iter_mut()
+        .find(|m| m["key"] == input["key"])
+        .context("Imported mod no longer available")?;
+    let full = s(&input["full"]);
+    let matched = equivalent(root, g, local, full)?;
+    if matched {
+        local["replacement"] = json!(full);
+    }
+    Ok(json!(matched))
+}
+
 pub fn commit(root: &Path, g: &V, input: &V) -> Result<V> {
     let mut pending = PENDING.lock().unwrap();
     let (token, mods) = pending.as_ref().context("Choose the mod files again")?;
@@ -419,6 +525,18 @@ pub fn commit(root: &Path, g: &V, input: &V) -> Result<V> {
         "Profile changed; reopen the import preview"
     );
     for m in mods {
+        if let Some(full) = m["replacement"].as_str() {
+            let (owner, name, _) = package(full)?;
+            let key = format!("{owner}-{name}");
+            ensure!(
+                target
+                    .get(&key)
+                    .is_some_and(|m| m["full"] == full && m["imported"] != true),
+                "Install the verified Thunderstore package before completing import"
+            );
+            target.remove(s(&m["key"]));
+            continue;
+        }
         target
             .entry(s(&m["key"]).to_owned())
             .or_insert_with(|| m.clone());
@@ -690,6 +808,44 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn thunderstore_match_checks_payload_and_ignores_package_artwork() -> Result<()> {
+        let root = root();
+        let cache = root.join("Downloads");
+        fs::create_dir(&cache)?;
+        let source = root.join("Example.dll");
+        fs::write(&source, b"same plugin")?;
+        let (m, data) = make(&source, "bepinex")?;
+        fs::write(cache.join(format!("{}.zip", s(&m["full"]))), data)?;
+        let full = "Owner-Example-1.0.0";
+        let remote = cache.join(format!("{full}.zip"));
+        zip(
+            &remote,
+            &[
+                ("manifest.json", b"{}"),
+                ("README.md", b"different docs"),
+                ("icon.png", b"icon"),
+                ("BepInEx/plugins/Example.dll", b"same plugin"),
+            ],
+        );
+        let g = json!({"loader":"bepinex"});
+        assert!(equivalent(&root, &g, &m, full)?);
+        zip(
+            &remote,
+            &[("BepInEx/plugins/Example.dll", b"changed plugin")],
+        );
+        assert!(!equivalent(&root, &g, &m, full)?);
+        zip(
+            &remote,
+            &[
+                ("BepInEx/plugins/Example.dll", b"same plugin"),
+                ("BepInEx/plugins/extra.dll", b"additional dependency"),
+            ],
+        );
+        assert!(!equivalent(&root, &g, &m, full)?);
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+    #[test]
     fn unsafe_duplicate_and_empty_archives_rejected() -> Result<()> {
         let root = root();
         let path = root.join("Example.zip");
@@ -767,6 +923,32 @@ mod tests {
                 .join(format!("{}.zip", s(&m["full"])))
                 .is_file()
         );
+        let mut replacement = m.clone();
+        replacement["replacement"] = json!("Owner-Catalog-1.0.0");
+        *PENDING.lock().unwrap() = Some(("0:catalog".into(), vec![replacement]));
+        let old = result["state"]["0"]["profiles"]["Default"].clone();
+        assert!(
+            commit(
+                &root,
+                &g,
+                &json!({"token":"catalog","profile":"Default","expectedMods":old})
+            )
+            .is_err()
+        );
+        let mut state = result["state"].clone();
+        state["0"]["profiles"]["Default"]["Owner-Catalog"] = json!({"full":"Owner-Catalog-1.0.0"});
+        save(&root.join("library.json"), &serde_json::to_vec(&state)?)?;
+        let converted = commit(
+            &root,
+            &g,
+            &json!({"token":"catalog","profile":"Default","expectedMods":state["0"]["profiles"]["Default"]}),
+        )?;
+        assert!(converted["state"]["0"]["profiles"]["Default"][s(&m["key"])].is_null());
+        assert_eq!(
+            converted["state"]["0"]["profiles"]["Default"]["Owner-Catalog"]["full"],
+            "Owner-Catalog-1.0.0"
+        );
+
         fs::remove_dir_all(root)?;
         Ok(())
     }

@@ -171,6 +171,8 @@ Original application source is under [MIT](LICENSE). Catalog data and fallback c
 
 In a game's **My mods** tab, drop a mod ZIP, loose file, or folder, or use **Import custom mod**. Read the instructions, then choose the folder containing all files for one mod. Extract downloaded ZIPs before selecting their mod folder. Import a multi-file mod as one folder or ZIP so its companion files stay together. The preview reads common JSON manifests, a bundled README, and `icon.png`, `icon.jpg`, or `icon.webp`; missing details fall back to the filename and Ember icon. Every local package has a visible **Imported** tag and supports normal enable, disable, and remove actions. Changes apply on the next modded launch.
 
+During import, EmberMods checks the selected game's Thunderstore catalog. A unique matching package/version is downloaded to the cache and its actual mod files are compared locally. Verified matches install through the normal catalog flow, including dependencies and future updates, without an Imported duplicate. Modified, ambiguous, unavailable or unverified copies remain local imports.
+
 Imported files use the selected game's existing loader routes, including BepInEx, MelonLoader, GDWeave, Godot Mod Loader, Northstar, Lovely, Unity Mod Manager, BepisLoader, Rivet, Return of Modding, Shimloader, and native mod folders. The mod must support that game and loader, and required loaders/dependencies must be installed separately. Local packages are kept in the mod cache and are not automatically updated from Thunderstore. Source files are left untouched.
 
 Profiles containing imported mods cannot currently be exported. Duplicate the profile, remove its imported entries from the copy, and export the copy; share the original mod files separately.

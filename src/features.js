@@ -84,20 +84,50 @@ async function stopGame(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollGameControls()})
 window.addEventListener('ember-window-state',event=>{if(event.detail?.focused)pollGameControls()})
 
+async function matchImportedCatalog(preview){
+ note('Checking imported mods on Thunderstore…',true)
+ for(let i=0;i<100&&catalogLoading;i++)await new Promise(resolve=>setTimeout(resolve,100))
+ for(const mod of preview.mods){
+  const source=String(mod.sourceName||'').toLowerCase(),name=mod.name.toLowerCase()
+  let candidates=records.filter(x=>!loaders.has(x.key)&&(x.name.toLowerCase()===name||x.key.toLowerCase()===source||source.startsWith(x.key.toLowerCase()+'-')))
+  const owned=candidates.filter(x=>x.owner.toLowerCase()===mod.owner.toLowerCase())
+  if(owned.length)candidates=owned
+  if(candidates.length!==1)continue
+  const candidate=candidates[0]
+  let version=mod.version==='Unknown'?'':String(mod.version).replace(/^v(?=\d)/,'')
+  const sourceVersion=source.startsWith(candidate.key.toLowerCase()+'-')?source.slice(candidate.key.length+1):''
+  if(!version&&/^\d+\.\d+\.\d+$/.test(sourceVersion))version=sourceVersion
+  try{
+   const versions=version&&candidate.history&&candidate.versions[0][0]!==version?await historyFor(candidate):candidate.versions
+   const release=versions.find(v=>!version||v[0]===version)
+   if(!release)continue
+   const full=candidate.key+'-'+release[0]
+   note('Verifying Thunderstore package · '+candidate.name,true)
+   await api('download',{full})
+   if(await api('matchCustomMod',{token:preview.token,key:mod.key,full}))mod.thunderstore={key:candidate.key,version:release[0],name:candidate.name,owner:candidate.owner,icon:candidate.icon}
+  }catch{mod.catalogCheckFailed=true}
+ }
+ note('')
+}
 async function importCustomMods(source='folder'){
  if(!g||tab!=='My mods')throw Error('Open a game’s My mods tab before dropping files.')
  if(source==='folder'&&!await ask('Import custom mod','Select a folder containing all the files for the mod you want to add. If you downloaded a ZIP, extract it first, then select the extracted mod folder. Keep the mod’s subfolders intact.','Choose folder'))return
- const game=g.id,target=profile(),expected=JSON.parse(JSON.stringify(mods()))
+ const game=g.id,target=profile()
  note('Reading custom mod files…',true)
  const preview=await api('previewCustomMods',{source})
  note('')
  if(!preview)return
+ await matchImportedCatalog(preview)
  if(g.id!==game||profile()!==target)throw Error('The active profile changed. Choose the files again.')
  openSheet(source==='folder'?'Import custom mod':'Import custom mods',g.name+' / '+target,
-  '<p>These files will be added to this profile and loaded on your next modded launch. Keep multi-file mods together in one folder or ZIP. The selected game’s '+esc(loaderName(g))+' loader and any dependencies must already be installed.</p><div class="importPackages">'+preview.mods.map(m=>'<article class="importPackage"><img alt="" src="'+esc(m.icon)+'"><div class="grow"><strong>'+esc(m.name)+'</strong> <span class="importedTag">Imported</span><small>'+esc(m.owner)+' · '+esc(m.version)+' · '+bytesLabel(m.size)+'</small><p>'+esc(m.description)+'</p>'+(m.deps.length?'<small>Required: '+esc(m.deps.join(', '))+'</small>':'')+(mods()[m.key]?'<small>Already in this profile; its enabled state will be kept.</small>':'')+'</div></article>').join('')+'</div>',
+  '<p>These mods will be added to this profile for the next modded launch. Verified Thunderstore matches use the catalog package and normal dependency/update handling. Unmatched or modified files stay local with an Imported tag.</p><div class="importPackages">'+preview.mods.map(m=>{
+   const match=m.thunderstore,view=match||m
+   return '<article class="importPackage"><img alt="" src="'+esc(view.icon)+'"><div class="grow"><strong>'+esc(view.name)+'</strong> <span class="importedTag">'+(match?'Thunderstore':'Imported')+'</span><small>'+esc(view.owner)+' · '+esc(view.version)+' · '+bytesLabel(m.size)+'</small><p>'+esc(m.description)+'</p>'+(match?'<small>Verified matching files · installs the Thunderstore version.</small>':(m.deps.length?'<small>Required: '+esc(m.deps.join(', '))+'</small>':'')+(m.catalogCheckFailed?'<small>Could not verify a Thunderstore match. The local files will be imported.</small>':'')+(mods()[m.key]?'<small>Already in this profile; its enabled state will be kept.</small>':''))+'</div></article>'
+  }).join('')+'</div>',
   '<button id="commitCustomMods" class="primary">Add to profile</button>')
  $('commitCustomMods').onclick=submitSheet(async()=>{
-  const result=await api('commitCustomMods',{token:preview.token,expectedMods:expected,profile:target})
+  for(const mod of preview.mods)if(mod.thunderstore&&!await install(mod.thunderstore.key,mod.thunderstore.version,false))return
+  const result=await api('commitCustomMods',{token:preview.token,expectedMods:JSON.parse(JSON.stringify(mods())),profile:target})
   state=result.state;sheet.close();shell();note('Imported mods added to '+target+' · Changes apply on next modded launch')
  })
 }

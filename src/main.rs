@@ -629,6 +629,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         activity::enabled(input["state"]["preferences"]["tracking"] != "off");
         return Ok(json!(true));
     }
+    if op == "matchCustomMod" {return custom_mods::match_thunderstore(root,g,&input);}
     if op == "previewCustomMods" {return custom_mods::preview(root,g,s(&input["source"]));}
     if op == "commitCustomMods" {return custom_mods::commit(root,g,&input);}
     if op == "profileAction" { return profile_actions::manage(root,g,&input); }
