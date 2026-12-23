@@ -452,8 +452,8 @@ async function details(key,requested){
   $('releaseFacts').innerHTML=esc([dateLabel(created),size?bytesLabel(size):''].filter(Boolean).join(' · '))+(downloads!=null?' · '+countIcon(downloads):'')
   $('depends').querySelector('summary').textContent=deps.length+' dependencies'
   $('requirements').innerHTML=deps.map(d=>{
-   const part=d.lastIndexOf('-'),k=d.slice(0,part),current=mods()[k]
-   return '<button data-package="'+esc(k)+'" data-version="'+esc(d.slice(part+1))+'" '+(records.some(x=>x.key===k)?'':'disabled')+'>'+esc(d)+'<small>'+(current?(current.off?'Disabled':'In profile · '+esc(current.version)):'')+'</small></button>'
+   const part=d.lastIndexOf('-'),k=dependencyKey(d.slice(0,part)),current=mods()[k]
+   return '<button data-package="'+esc(k)+'" data-version="'+esc(k===d.slice(0,part)?d.slice(part+1):'')+'" '+(records.some(x=>x.key===k)?'':'disabled')+'>'+esc(d)+(k===d.slice(0,part)?'':' → '+esc(k))+'<small>'+(current?(current.off?'Disabled':'In profile · '+esc(current.version)):'')+'</small></button>'
   }).join('')
   if($('detailInstall')){
    const button=$('detailInstall')

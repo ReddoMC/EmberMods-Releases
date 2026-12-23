@@ -171,6 +171,7 @@ async function save(){try{await api('save',{state})}catch(e){state=await api('lo
 
 $('library').onclick=()=>run(home)
 let loaders=new Set(),bepPacks=[]
+function dependencyKey(key){return g.loaderAliases?.[key]||key}
 function packs(){return records.filter(x=>loaders.has(x.key))}
 function activePack(){return Object.keys(mods()).find(key=>loaders.has(key)&&!mods()[key].off)}
 function resetAppScroll(){
@@ -281,7 +282,7 @@ function shell(){
 function runtime(){
  if(!$('runtime'))return
  if(g.loader==='none'){$('runtime').textContent='This game loads mods directly.';return}
- const items=packs(),selected=$('packs').value||activePack()||(g.loader==='bepisloader'?'ResoniteModding-BepisLoader':'')
+ const items=packs(),selected=$('packs').value||activePack()||g.defaultPack||(g.loader==='bepisloader'?'ResoniteModding-BepisLoader':'')
  $('packs').innerHTML=(items.length!==1?'<option value="">'+(items.length?'Choose a pack':'No pack loaded')+'</option>':'')+items.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.key)+'</option>').join('')
  if(items.some(x=>x.key===selected))$('packs').value=selected
  $('setup').disabled=!items.length
@@ -353,6 +354,7 @@ async function install(key,version,setup){
  const map=new Map(records.map(x=>[x.key,x])),plan=new Map()
  async function add(k,version){
  if(plan.has(k))return
+ if(g.loader!=='bepinex'&&bepPacks.includes(k)&&!loaders.has(k))throw Error('This BepInEx pack is incompatible with '+g.name+' in EmberMods.')
  const x=map.get(k),available=x&&version&&x.history&&version!==x.versions[0][0]?await historyFor(x):x?.versions,v=available?.find(v=>!version||v[0]===version)
  if(!v)throw Error('Missing '+k+' '+version+'. Wait for all lists to finish or refresh.')
  const {versions,source,history,...meta}=x
@@ -363,14 +365,18 @@ async function install(key,version,setup){
  return
  }
  for(const d of v[1]){
- const i=d.lastIndexOf('-'),name=d.slice(0,i)
+ const i=d.lastIndexOf('-'),name=dependencyKey(d.slice(0,i))
  if(batch&&list[name]?.off)throw Error('Enable '+name+' before updating '+k+'.')
  if(!list[name]||list[name].off)await add(name,loaders.has(name)?undefined:d.slice(i+1))
  }}
  if(batch){for(const k of key)await add(k)}else await add(key,version)
  if([...plan.values()].some(m=>!m.off)){
- if(g.loader==='bepisloader'&&!list['ResoniteModding-BepisLoader']&&map.has('ResoniteModding-BepisLoader'))await add('ResoniteModding-BepisLoader')
- if(!activePack()&&![...plan.keys()].some(k=>loaders.has(k))&&packs().length===1)await add(packs()[0].key)
+ if(g.loader==='bepisloader'&&(!list['ResoniteModding-BepisLoader']||list['ResoniteModding-BepisLoader'].off)&&map.has('ResoniteModding-BepisLoader'))await add('ResoniteModding-BepisLoader')
+ if(!activePack()&&![...plan.keys()].some(k=>loaders.has(k))){
+ const pack=g.defaultPack||(packs().length===1?packs()[0].key:null)
+ if(pack)await add(pack)
+ else if(g.loader!=='none')throw Error('Select a compatible loader in Set up loader before installing mods.')
+ }
  const needed=[...plan.keys()].filter(k=>loaders.has(k)&&!plan.get(k).off)
  if(g.loader!=='bepisloader'&&(needed.length>1||!setup&&needed.length&&activePack()&&activePack()!==needed[0]))throw Error('Conflicting loaders. Select a compatible pack or use a separate profile.')
  }
