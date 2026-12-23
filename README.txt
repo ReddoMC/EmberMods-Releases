@@ -1,3 +1,9 @@
+WHAT'S NEW IN 1.1.3
+- Resolve older BepInEx dependency names across 42 game entries, including Silksong and Subnautica.
+- Support current MelonLoader packages and legacy IL2CPP runtimes for Crab Game and Nearly Dead.
+- Improve Steam detection for nested folders and names with punctuation.
+- Improve loader selection for games with multiple packs.
+
 WHAT'S NEW IN 1.1.2
 - Recognizes silksong_modding's BepInExPack_Silksong as the loader, fixing the false no-enabled-pack error.
 
@@ -13,7 +19,7 @@ Changes in 1.1.0
 - Only 0.1.0 through 0.5.0 show LEGACY and open separately without replacing this app.
 - Version switching preserves profiles and backs up library/playtime settings.
 
-Ember Mods 1.1.2 | Windows x64 desktop preview
+Ember Mods 1.1.3 | Windows x64 desktop preview
 
 Use the three-dot button beside a game profile to rename, duplicate, open its folder or delete it. Copies include mod versions, disabled states and configs. Keep at least one profile per game.
 
