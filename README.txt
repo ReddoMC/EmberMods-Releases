@@ -1,3 +1,10 @@
+EmberMods v1.1.6
+
+- Add local mod ZIPs, loose files and folders by dropping them into My mods or using file/folder pickers.
+- Preview common manifest metadata and bundled icons, with filename/icon fallbacks and clear Imported tags.
+- Imported packages use the existing loader routes and support enable, disable and remove; loaders and dependencies must be installed separately.
+- Local mods are cached without catalog updates. Profiles containing them cannot yet be exported; share their original files separately.
+
 WHAT'S NEW IN 1.1.5
 - Flame gradients use composited transforms instead of continuous full-window repaints.
 - Effects animate only in maximized, focused windows. Restored/inactive windows keep a static border and hide snow.

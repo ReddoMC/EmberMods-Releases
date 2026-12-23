@@ -12,7 +12,8 @@ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
 let downloads=0,launches=0,failLaunch=false,loaderConflict=false,replacedLoader=false,catalogActive=0,catalogPeak=0,measureCatalog=false
 const windowMessages=[]
 w.ipc={postMessage:message=>windowMessages.push(message)}
-let written,exported,saved,imported,pendingRequest
+let written,exported,saved,imported,pendingRequest,customSource,customCommits=0
+const localMod={key:"Imported-test",full:"Imported-test-0.0.0",imported:true,name:"Local <mod>",owner:"Reddo",description:"Local <description>",icon:"/mark.svg",version:"Unknown",deps:[],size:123,downloads:0,updated:"",off:false}
 const importFixture={r2:true,profile:"Friends",mods:[{full:"Reddo-Mod-3.0.0",enabled:false},{full:"ReddoExtra-Second-2.1.0",enabled:true}],files:["example.cfg"]}
 const text='[Gameplay]\r\n## Help text\r\n# Default value: false\r\nEnabled = true\r\n# Setting type: Int32\r\n# Acceptable value range: From 1 to 10\r\nCount = 3\r\n# Acceptable values: Low, High\r\nMode = Low # keep me\r\n'
 const item={history:true,key:'Reddo-Mod',name:'Mod',description:'Example',owner:'Reddo',url:'https://thunderstore.io/package/Reddo/Mod/',versions:[['2.0.0',[],111,'2025-01-01',23,'Release description']],downloads:23,updated:'2025-01-01'}
@@ -31,6 +32,12 @@ w.fetch=async(_,args)=>{
   catalogPeak=Math.max(catalogPeak,++catalogActive)
   await new Promise(resolve=>setTimeout(resolve,30));catalogActive--
   return {ok:true,json:async()=>[]}
+ }
+ if(m.op==='previewCustomMods'){customSource=m.source;return {ok:true,json:async()=>({token:'custom-token',game:0,mods:[localMod]})}}
+ if(m.op==='commitCustomMods'){
+  customCommits++;assert.equal(m.token,'custom-token');assert.deepEqual(m.expectedMods,saved[m.id].profiles[m.profile]);
+  const state=structuredClone(saved);state[m.id].profiles[m.profile][localMod.key]=localMod;saved=state;
+  return {ok:true,json:async()=>({state})}
  }
  if(m.op==='openRequest'){const result=pendingRequest||null;pendingRequest=null;return {ok:true,json:async()=>result}}
  if(m.op==='commitImport'){imported=m;return {ok:true,json:async()=>saved}}
@@ -360,6 +367,22 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert($('#sheet').open);assert.equal($('#importName').value,'Friends')
  assert(windowMessages.includes('show'))
  await click('#dismiss')
+ await click('nav button:nth-child(2)')
+ await click('#addCustomMods');assert.equal(customSource,'files')
+ assert($('#sheet').textContent.includes('Local <description>'));assert.equal($('#sheet script'),null)
+ assert($('#sheet .importedTag'));await click('#dismiss');assert.equal(customCommits,0)
+ await click('#addCustomFolder');assert.equal(customSource,'folder');await click('#dismiss')
+ w.dispatchEvent(new w.CustomEvent('ember-mod-drop'));await wait();assert.equal(customSource,'drop')
+ await click('#commitCustomMods');assert.equal(customCommits,1)
+ $('#query').value='Local <mod>';$('#query').dispatchEvent(new w.Event('input'));assert($('#list [data-key="Imported-test"]'))
+ $('#query').value='';$('#query').dispatchEvent(new w.Event('input'))
+ assert($('#list [data-key="Imported-test"] .importedTag'));assert(!$('#list [data-key="Imported-test"]').classList.contains('reddoGlow'))
+ await click('[data-key="Imported-test"] .modTitle');assert($('#sheet').textContent.includes('does not receive catalog updates'));assert.equal($('#detailInstall'),null);await click('#dismiss')
+ await click('[data-key="Imported-test"] [data-op="toggle"]');assert(saved[0].profiles[saved[0].current]['Imported-test'].off)
+ assert($('#list [data-key="Imported-test"] .disabledTag'))
+ await click('[data-key="Imported-test"] [data-op="delete"]');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal(saved[0].profiles[saved[0].current]['Imported-test'],undefined)
+ console.log('Local imports passed: file/folder/drop preview, cancel, escaped metadata, Imported tag, details, disable and remove')
  assert(windowMessages.every(message=>!message.startsWith('icon:')))
  console.log('Activity and settings passed: playtime, last played, unplayed games, sorting, glow preview/cancel/save, tracking privacy, launch and connection preferences')
  console.log('Mock UI passed: favorites, r2z, code creation opt-in and preview, palette and hex colors')

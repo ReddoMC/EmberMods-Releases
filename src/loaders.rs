@@ -143,7 +143,38 @@ fn plugin(g: &V, key: &str, path: &str) -> String {
         }
     }
 }
+// Keep local game-ready layouts while routing loose files through the catalog rules.
+fn imported_plugin(g: &V,key: &str,path: &str) -> String {
+    let kind=s(&g["loader"]);
+    if kind=="northstar" {
+        let p=strip(path,"R2Northstar").unwrap_or(path);
+        if strip(p,"mods").is_some() || strip(p,"packages").is_some(){return format!("R2Northstar/{p}")}
+        return format!("R2Northstar/mods/{key}/{p}");
+    }
+    if kind=="shimloader" {
+        let p=strip(path,"UE4SS").or_else(||strip(path,"shimloader")).unwrap_or(path);
+        if let Some(p)=strip(p,"Mods").or_else(||strip(p,"mod")){return format!("shimloader/mod/{p}")}
+        if let Some(p)=strip(p,"pak"){return format!("shimloader/pak/{p}")}
+    }
+    if matches!(kind,"lovely"|"none") {
+        if let Some(p)=strip(path,"mods"){return format!("mods/{p}")}
+    }
+    if kind=="gdweave" {
+        let p=strip(path,"GDWeave").unwrap_or(path);
+        if let Some(p)=strip(p,"mods"){return format!("GDWeave/mods/{p}")}
+    }
+    if kind=="rivet" {
+        if let Some(p)=strip(path,"Rivet"){return format!("Rivet/{p}")}
+    }
+    plugin(g,key,path)
+}
 fn unpack(g: &V, key: &str, data: Vec<u8>, stage: &Path) -> Result<()> {
+    unpack_mode(g,key,data,stage,false)
+}
+pub fn unpack_imported(g: &V, key: &str, data: Vec<u8>, stage: &Path) -> Result<()> {
+    unpack_mode(g,key,data,stage,true)
+}
+fn unpack_mode(g: &V, key: &str, data: Vec<u8>, stage: &Path, imported: bool) -> Result<()> {
     let loader = library(g, key);
     let kind = s(&g["loader"]);
     if !loader && kind == "godotml" {
@@ -169,7 +200,7 @@ fn unpack(g: &V, key: &str, data: Vec<u8>, stage: &Path) -> Result<()> {
         }
         let raw = f.name().replace('\\', "/");
         let mut p = raw.trim_start_matches("./");
-        if matches!(
+        if !(imported && kind == "gdweave" && p.to_ascii_lowercase().ends_with("manifest.json")) && matches!(
             p.to_ascii_lowercase().as_str(),
             "manifest.json"
                 | "readme.md"
@@ -190,11 +221,13 @@ fn unpack(g: &V, key: &str, data: Vec<u8>, stage: &Path) -> Result<()> {
         let dest = if loader {
             let Some(d) = runtime(kind, p) else { continue };
             d
+        } else if imported {
+            imported_plugin(g,key,p)
         } else {
             plugin(g, key, p)
         };
         ensure!(
-            p.split('/').all(valid) && dest.split('/').all(valid),
+            p.split('/').chain(dest.split('/')).all(|p|if imported {custom_mods::valid_component(p)} else {valid(p)}),
             "Unsupported path {p}"
         );
         let out = stage.join(dest);
@@ -249,7 +282,11 @@ pub fn prepare(g: &V, profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf>
         let data = fs::read(cache.join(format!("{full}.zip"))).with_context(|| {
             format!("Cannot read {full}. Check the download and Windows Security.")
         })?;
-        unpack(g, key, data, &stage).with_context(|| format!("Cannot prepare {full}"))?;
+        if m["imported"]==true {
+            custom_mods::stage_package(g,key,data,&stage)?;
+        } else {
+            unpack(g, key, data, &stage).with_context(|| format!("Cannot prepare {full}"))?;
+        }
     }
     let required: &[&str] = match kind {
         "melonloader" | "recursive-melonloader" => &["MelonLoader"],

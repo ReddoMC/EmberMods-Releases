@@ -94,6 +94,8 @@ struct Transfer {
 }
 static PENDING: Mutex<Option<Transfer>> = Mutex::new(None);
 fn pack(config: &Path, g: &V, input: &V) -> Result<Vec<u8>> {
+    ensure!(!input["mods"].as_object().is_some_and(|mods|mods.values().any(|m|m["imported"]==true)),
+        "This profile contains local mods. Remove them from a copy of the profile before exporting; share the original mod files separately.");
     let mods: Vec<V> = input["mods"]
         .as_object()
         .context("Missing mods")?
