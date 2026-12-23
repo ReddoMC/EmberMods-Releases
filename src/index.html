@@ -339,7 +339,7 @@ function render(force=false){
  $('updateAll').textContent='Update all'+(n?' ('+n+')':'')
  }
  const all=mine?Object.entries(mods()).map(([k,m])=>map.get(k)||{...m,key:k,versions:[]}):records
- const items=all.filter(x=>!filter||(x.key+' '+x.description).toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>sort==='Name'?a.name.localeCompare(b.name):sort==='Downloads'?b.downloads-a.downloads:b.updated.localeCompare(a.updated))
+ const items=all.filter(x=>!filter||[x.key,x.name,x.owner,x.description].join(' ').toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>sort==='Name'?a.name.localeCompare(b.name):sort==='Downloads'?b.downloads-a.downloads:b.updated.localeCompare(a.updated))
  $('progress').textContent=mine?items.length+' in this profile · Changes apply on next modded launch':progress
  $('list').innerHTML=items.slice(0,limit).map(x=>{
  const m=mods()[x.key],latest=x.versions[0]?.[0]
