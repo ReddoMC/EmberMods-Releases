@@ -163,6 +163,26 @@ fn unwrap(files: BTreeMap<String, Vec<u8>>, kind: &str) -> BTreeMap<String, Vec<
             "addons",
             "lovely",
             "renderer",
+            "scripts",
+            "script",
+            "content",
+            "paks",
+            "assets",
+            "data",
+            "mod",
+            "lib",
+            "libs",
+            "res",
+            "resources",
+            "textures",
+            "sounds",
+            "translations",
+            "localization",
+            "languages",
+            "fonts",
+            "models",
+            "audio",
+            "images",
         ]
         .contains(&head.to_ascii_lowercase().as_str())
         {
@@ -193,7 +213,13 @@ fn make(path: &Path, kind: &str) -> Result<(V, Vec<u8>)> {
                 .is_some_and(|e| e.eq_ignore_ascii_case("zip")),
         "Godot mods must be imported as a complete mod ZIP or folder"
     );
-    let mut files = unwrap(read_entries(path)?, kind);
+    let entries = read_entries(path)?;
+    // A selected folder already represents the package root. Never flatten its script/data folders.
+    let mut files = if path.is_dir() {
+        entries
+    } else {
+        unwrap(entries, kind)
+    };
     if kind == "godotml" && path.is_dir() && files.contains_key("mod_main.gd") {
         let folder = path
             .file_name()
@@ -570,6 +596,32 @@ mod tests {
             }
             fs::remove_dir_all(stage)?;
         }
+        let scripts = root.join("Lua Example");
+        fs::create_dir_all(scripts.join("Scripts"))?;
+        fs::write(scripts.join("Scripts/main.lua"), b"lua")?;
+        let (m, data) = make(&scripts, "shimloader")?;
+        let stage = root.join("script-stage");
+        fs::create_dir(&stage)?;
+        stage_package(
+            &json!({"loader":"shimloader","routes":[{"route":"shimloader/mod","isDefaultLocation":true,"trackingMethod":"subdir"}]}),
+            s(&m["key"]),
+            data,
+            &stage,
+        )?;
+        assert!(
+            stage
+                .join(format!("shimloader/mod/{}/Scripts/main.lua", s(&m["key"])))
+                .is_file()
+        );
+        let archive = root.join("Lua.zip");
+        zip(&archive, &[("Scripts/main.lua", b"lua")]);
+        let (m, data) = make(&archive, "shimloader")?;
+        assert!(
+            zip::ZipArchive::new(Cursor::new(data))?
+                .by_name("Scripts/main.lua")
+                .is_ok()
+        );
+        let _ = m;
         let folder = root.join("Author-Example");
         fs::create_dir(&folder)?;
         fs::write(folder.join("mod_main.gd"), b"script")?;
