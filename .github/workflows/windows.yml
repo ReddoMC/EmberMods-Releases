@@ -97,6 +97,14 @@ jobs:
           if (!$audio.WaitForExit(45000)) { $audio.Kill(); throw 'Audio decode timed out' }
           if ($audio.ExitCode -ne 0) { throw 'Bundled soundtrack failed WebView2 decoding' }
           Write-Output '::notice::Bundled soundtrack decoded successfully in WebView2'
+      - name: Verify native effect maximize and pause state
+        if: github.event_name != 'workflow_dispatch' || inputs.run_checks
+        shell: pwsh
+        run: |
+          $app=Start-Process target/release/embermods-preview.exe -ArgumentList '--effects-test' -PassThru
+          if (!$app.WaitForExit(45000)) { $app.Kill(); throw 'Native effect state test timed out' }
+          if ($app.ExitCode -ne 0) { throw "Native effect state test failed: $($app.ExitCode)" }
+          Write-Output '::notice::Native effect states passed: maximize, restore, minimize and return'
       - name: Set up WiX 3
         shell: pwsh
         run: |
