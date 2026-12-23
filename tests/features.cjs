@@ -53,6 +53,7 @@ w.fetch=async(_,args)=>{
 const wait=()=>new Promise(r=>setTimeout(r,25))
 async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q).click();await wait()}
 ;(async()=>{
+ await require('./catalog.cjs')(JSDOM,html)
  w.eval($('script').textContent);await wait()
  assert($('#startup').hidden)
  assert.equal($('.tile').dataset.id,'0') // Default: last played before alphabetically earlier unplayed game

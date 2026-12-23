@@ -71,7 +71,9 @@ fn plugin(g: &V, key: &str, path: &str) -> String {
         "none" | "lovely" => format!("mods/{key}/{path}"),
         "gdweave" => format!("GDWeave/mods/{key}/{path}"),
         "recursive-melonloader" => {
-            if let Some(rest) = strip(path, "UserData") {
+            if strip(path, "Plugins").is_some() || strip(path, "UserLibs").is_some() {
+                path.to_string()
+            } else if let Some(rest) = strip(path, "UserData") {
                 format!("UserData/{key}/{rest}")
             } else {
                 format!("Mods/{key}/{}", strip(path, "Mods").unwrap_or(path))
