@@ -7,6 +7,7 @@ type Pair = [Option<Vec<u8>>; 2];
 struct Snapshot {
     generation: String,
     kind: String,
+    hashes: [Option<String>; 2],
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct State {
@@ -82,6 +83,15 @@ fn load(base: &Path, game: &Path) -> Result<Option<State>> {
     );
     Ok(Some(state))
 }
+fn record(generation: &str, kind: &str, pair: &Pair) -> Snapshot {
+    Snapshot {
+        generation: generation.into(),
+        kind: kind.into(),
+        hashes: std::array::from_fn(|i| {
+            pair[i].as_ref().map(|b| format!("{:x}", Sha256::digest(b)))
+        }),
+    }
+}
 fn snapshot(base: &Path, snap: &Snapshot) -> Result<Pair> {
     ensure!(
         !snap.generation.is_empty()
@@ -97,7 +107,12 @@ fn snapshot(base: &Path, snap: &Snapshot) -> Result<Pair> {
         dir.is_dir(),
         "Loader backup is missing. Existing files were left untouched."
     );
-    read_pair(&dir)
+    let pair = read_pair(&dir)?;
+    ensure!(
+        record(&snap.generation, &snap.kind, &pair).hashes == snap.hashes,
+        "Loader backup is missing or changed. Existing game files were left untouched."
+    );
+    Ok(pair)
 }
 fn known(base: &Path, state: &State, current: &Pair) -> Result<bool> {
     let after = snapshot(base, &state.managed)?;
@@ -147,22 +162,31 @@ fn token(game: &Path, current: &Pair, target: &Pair) -> Result<String> {
 pub fn inspect(profile: &Path, active: &Path, game: &Path) -> Result<Status> {
     let current = read_pair(game)?;
     let target = desired(active)?;
+    classify(profile, active, game, &current, &target)
+}
+fn classify(
+    profile: &Path,
+    active: &Path,
+    game: &Path,
+    current: &Pair,
+    target: &Pair,
+) -> Result<Status> {
     let base = base(profile);
     if let Some(state) = load(&base, game)? {
-        if known(&base, &state, &current)? {
+        if known(&base, &state, current)? {
             return Ok(Status::Managed);
         }
     }
-    if current == [None, None] {
+    if *current == [None, None] {
         return Ok(Status::New);
     }
-    if legacy_owned(profile, active, &current) {
+    if legacy_owned(profile, active, current) {
         return Ok(Status::Managed);
     }
-    if current == [target[0].clone(), Some(fs::read(active.join(NAMES[1]))?)] {
+    if *current == [target[0].clone(), Some(fs::read(active.join(NAMES[1]))?)] {
         return Ok(Status::External);
     }
-    Ok(Status::Conflict(token(game, &current, &target)?))
+    Ok(Status::Conflict(token(game, current, target)?))
 }
 fn unique() -> String {
     format!(
@@ -240,7 +264,9 @@ fn apply(game: &Path, before: &Pair, after: &Pair) -> Result<()> {
     Ok(())
 }
 pub fn install(profile: &Path, active: &Path, game: &Path, consent: Option<&str>) -> Result<bool> {
-    let status = inspect(profile, active, game)?;
+    let before = read_pair(game)?;
+    let after = desired(active)?;
+    let status = classify(profile, active, game, &before, &after)?;
     if matches!(status, Status::External) {
         return Ok(false);
     }
@@ -248,14 +274,6 @@ pub fn install(profile: &Path, active: &Path, game: &Path, consent: Option<&str>
         ensure!(
             consent == Some(expected.as_str()),
             "Existing loader changed or needs confirmation. No game files changed."
-        );
-    }
-    let before = read_pair(game)?;
-    let after = desired(active)?;
-    if matches!(status, Status::Conflict(_)) {
-        ensure!(
-            consent == Some(token(game, &before, &after)?.as_str()),
-            "Loader changed since confirmation. Try again. No game files changed."
         );
     }
     let base = base(profile);
@@ -276,22 +294,13 @@ pub fn install(profile: &Path, active: &Path, game: &Path, consent: Option<&str>
             before.clone()
         };
         write_snapshot(&dir.join("original"), &original)?;
-        Snapshot {
-            generation: generation.clone(),
-            kind: "original".into(),
-        }
+        record(&generation, "original", &original)
     };
     let mut state = State {
         location: game.canonicalize()?,
         original,
-        managed: Snapshot {
-            generation: generation.clone(),
-            kind: "after".into(),
-        },
-        prior: Some(Snapshot {
-            generation,
-            kind: "before".into(),
-        }),
+        managed: record(&generation, "after", &after),
+        prior: Some(record(&generation, "before", &before)),
         installed: true,
     };
     // Commit the recovery record before replacing either game file.
@@ -329,7 +338,23 @@ pub fn remove(profile: &Path, active: &Path, game: &Path) -> Result<()> {
             "Loader files changed outside EmberMods. Left untouched; backups are still available."
         );
         let original = snapshot(&base, &state.original)?;
-        apply(game, &current, &original)?;
+        let old = state.clone();
+        let generation = unique();
+        let dir = base.join(&generation);
+        write_snapshot(&dir.join("before"), &current)?;
+        write_snapshot(&dir.join("after"), &original)?;
+        state.managed = record(&generation, "after", &original);
+        state.prior = Some(record(&generation, "before", &current));
+        save(
+            &base.join("state.json"),
+            &serde_json::to_vec_pretty(&state)?,
+        )?;
+        if let Err(e) = apply(game, &current, &original) {
+            if read_pair(game).ok().as_ref() == Some(&current) {
+                save(&base.join("state.json"), &serde_json::to_vec_pretty(&old)?)?;
+            }
+            return Err(e);
+        }
         state.installed = false;
         state.prior = None;
         save(
@@ -450,6 +475,25 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn damaged_original_backup_never_removes_the_installed_loader() -> Result<()> {
+        let (root, profile, game) = fixture()?;
+        let active = profile.join("active");
+        fs::write(game.join(NAMES[0]), b"external-dll")?;
+        let confirmed = consent(&profile, &active, &game)?;
+        install(&profile, &active, &game, Some(&confirmed))?;
+        let installed = read_pair(&game)?;
+        let base = base(&profile);
+        let state = load(&base, &game)?.unwrap();
+        fs::remove_file(
+            base.join(&state.original.generation)
+                .join("original/winhttp.dll"),
+        )?;
+        assert!(remove(&profile, &active, &game).is_err());
+        assert_eq!(read_pair(&game)?, installed);
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+    #[test]
     fn interrupted_switch_preserves_original_backup() -> Result<()> {
         let (root, profile, game) = fixture()?;
         let active = profile.join("active");
@@ -459,10 +503,7 @@ mod tests {
         install(&profile, &active, &game, Some(&confirmed))?;
         let base = base(&profile);
         let mut state = load(&base, &game)?.unwrap();
-        state.prior = Some(Snapshot {
-            generation: state.managed.generation.clone(),
-            kind: "before".into(),
-        });
+        state.prior = Some(record(&state.managed.generation, "before", &original));
         save(
             &base.join("state.json"),
             &serde_json::to_vec_pretty(&state)?,
@@ -479,6 +520,7 @@ mod tests {
         Ok(())
     }
     #[test]
+    #[cfg(windows)]
     fn failed_second_file_rolls_back_first_file() -> Result<()> {
         use std::os::windows::fs::OpenOptionsExt;
         let (root, profile, game) = fixture()?;
@@ -496,6 +538,14 @@ mod tests {
         drop(lock);
         let confirmed = consent(&profile, &active, &game)?;
         install(&profile, &active, &game, Some(&confirmed))?;
+        let installed = read_pair(&game)?;
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(game.join(NAMES[1]))?;
+        assert!(remove(&profile, &active, &game).is_err());
+        assert_eq!(read_pair(&game)?, installed);
+        drop(lock);
         remove(&profile, &active, &game)?;
         assert_eq!(read_pair(&game)?, before);
         fs::remove_dir_all(root)?;

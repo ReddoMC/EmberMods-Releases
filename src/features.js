@@ -405,7 +405,7 @@ document.addEventListener('keydown',e=>{
 })
 let libraryFilter='all'
 function settings(){
- $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.</p><div class="row wrap"><button id="config">Open config folder ↗</button><button id="remove">Remove / restore loader</button><button id="loaderBackups">Open loader backups ↗</button></div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
+ $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.</p><div class="row wrap"><button id="config">Open config folder ↗</button>'+(g.loader==='bepinex'?'<button id="remove">Remove / restore loader</button><button id="loaderBackups">Open loader backups ↗</button>':'<button id="remove">Remove managed loader</button>')+'</div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
  $('folder').value=library().folder
  $('browseDir').onclick=()=>run(async()=>{
   const result=await api('browseFolder',{folder:$('folder').value})
@@ -421,10 +421,11 @@ function settings(){
   library().folder=folder;library().manualFolder=true;await save();shell();note(folder?'Game folder saved':'Game folder cleared')
  })
  $('config').onclick=()=>run(()=>api('config'))
- $('loaderBackups').onclick=()=>run(()=>api('loaderBackups'))
+ if($('loaderBackups'))$('loaderBackups').onclick=()=>run(()=>api('loaderBackups'))
  $('remove').onclick=()=>run(async()=>{
-  if(await ask('Remove or restore the loader?', 'Remove EmberMods’ loader and restore any original winhttp.dll and doorstop_config.ini backed up before switching? Your profiles, downloaded mods and other game files stay in place.','Remove / restore')&&await ready()){
-   await api('remove',{folder:library().folder});note('EmberMods loader removed; backed-up originals restored when available')
+  const bep=g.loader==='bepinex'
+  if(await ask(bep?'Remove or restore the loader?':'Remove loader files?',bep?'Remove EmberMods’ loader and restore any original winhttp.dll and doorstop_config.ini backed up before switching? Your profiles, downloaded mods and other game files stay in place.':'Remove matching EmberMods loader files? Your profile and downloads will stay here.',bep?'Remove / restore':'Remove')&&await ready()){
+   await api('remove',{folder:library().folder});note(bep?'EmberMods loader removed; backed-up originals restored when available':'Managed loader removed')
   }
  })
 }
