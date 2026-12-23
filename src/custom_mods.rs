@@ -185,7 +185,25 @@ fn text<'a>(v: &'a V, keys: &[&str]) -> &'a str {
         .unwrap_or("")
 }
 fn make(path: &Path, kind: &str) -> Result<(V, Vec<u8>)> {
-    let files = unwrap(read_entries(path)?, kind);
+    ensure!(
+        kind != "godotml"
+            || path.is_dir()
+            || path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("zip")),
+        "Godot mods must be imported as a complete mod ZIP or folder"
+    );
+    let mut files = unwrap(read_entries(path)?, kind);
+    if kind == "godotml" && path.is_dir() && files.contains_key("mod_main.gd") {
+        let folder = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("Choose the mod folder")?;
+        files = files
+            .into_iter()
+            .map(|(k, v)| (format!("{folder}/{k}"), v))
+            .collect();
+    }
     let mut metadata = V::Null;
     for name in ["manifest.json", "mod.json", "info.json", "modinfo.json"] {
         if let Some((_, bytes)) = files
@@ -327,7 +345,13 @@ pub fn preview(root: &Path, g: &V, source: &str) -> Result<V> {
             fs::remove_dir_all(&stage)?
         }
         fs::create_dir_all(&stage)?;
-        let result = stage_package(g, s(&m["key"]), bytes.clone(), &stage);
+        let result = stage_package(g, s(&m["key"]), bytes.clone(), &stage).and_then(|_| {
+            ensure!(
+                fs::read_dir(&stage)?.next().is_some(),
+                "No installable files found in this mod"
+            );
+            Ok(())
+        });
         let _ = fs::remove_dir_all(&stage);
         result?;
         let dest = cache.join(format!("{}.zip", s(&m["full"])));
@@ -546,6 +570,15 @@ mod tests {
             }
             fs::remove_dir_all(stage)?;
         }
+        let folder = root.join("Author-Example");
+        fs::create_dir(&folder)?;
+        fs::write(folder.join("mod_main.gd"), b"script")?;
+        let (_, data) = make(&folder, "godotml")?;
+        assert!(
+            zip::ZipArchive::new(Cursor::new(data))?
+                .by_name("Author-Example/mod_main.gd")
+                .is_ok()
+        );
         fs::remove_dir_all(root)?;
         Ok(())
     }

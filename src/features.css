@@ -353,6 +353,6 @@ body.still #snowfall i{transform:translate3d(0,var(--snow-rest),0)}
 
 #launchOptions{width:100%;font-family:Consolas,ui-monospace,monospace;font-size:12px}
 
-.importedTag{display:inline-block;margin-left:8px;padding:2px 7px;border:1px solid var(--accent);border-radius:5px;color:var(--text);font-size:11px;font-weight:600;vertical-align:middle;background:var(--panel)}
-.customDropHint{margin:12px 0;padding:16px;border:1px dashed var(--muted);border-radius:10px;color:var(--muted);font-size:12px}
-.importPackage p{white-space:pre-wrap;overflow-wrap:anywhere}
+.importedTag{display:inline-block;margin-left:8px;padding:2px 7px;border:1px solid var(--accent);border-radius:5px;color:var(--tint);font-size:11px;font-weight:600;vertical-align:middle;background:var(--surface)}
+.customDropHint{margin:12px 0;padding:16px;border:1px dashed var(--line);border-radius:10px;color:#aaaab5;font-size:12px}
+.importPackage small{display:block}.importPackage p{white-space:pre-wrap;overflow-wrap:anywhere}
