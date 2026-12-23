@@ -356,3 +356,11 @@ body.still #snowfall i{transform:translate3d(0,var(--snow-rest),0)}
 .importedTag{display:inline-block;margin-left:8px;padding:2px 7px;border:1px solid var(--accent);border-radius:5px;color:var(--tint);font-size:11px;font-weight:600;vertical-align:middle;background:var(--surface)}
 .customDropHint{margin:12px 0;padding:16px;border:1px dashed var(--line);border-radius:10px;color:#aaaab5;font-size:12px}
 .importPackage small{display:block}.importPackage p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.heroActions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:146px}
+.launchSpinner{display:inline-block;width:16px;height:16px;flex-shrink:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:launchSpin .8s linear infinite}
+.stopGameIcon{width:16px;height:16px;fill:currentColor;flex-shrink:0}
+@keyframes launchSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.launchSpinner{animation:none}}
+
+body.still .launchSpinner{animation:none}body.effectsSleeping .launchSpinner{animation-play-state:paused}

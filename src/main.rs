@@ -473,6 +473,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     let id = input["id"].as_u64().unwrap_or(0) as usize;
     let mut game=games[id].clone();
     ensure!(game.is_object(), "Unknown game");
+    if op == "gameStatus" {return running::status(root,&game,s(&input["folder"]));}
     if let Some(exe)=epic::executable(&game,Path::new(s(&input["folder"]))) {
         if let Some(name)=exe.file_name().and_then(|n|n.to_str()) {
             let list=game["exe"].as_array_mut().context("Missing executable list")?;
@@ -628,6 +629,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         activity::enabled(input["state"]["preferences"]["tracking"] != "off");
         return Ok(json!(true));
     }
+    if op == "matchCustomMod" {return custom_mods::match_thunderstore(root,g,&input);}
     if op == "previewCustomMods" {return custom_mods::preview(root,g,s(&input["source"]));}
     if op == "commitCustomMods" {return custom_mods::commit(root,g,&input);}
     if op == "profileAction" { return profile_actions::manage(root,g,&input); }
@@ -918,7 +920,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.1.8 {origin}");
+        println!("EmberMods 1.1.9 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");

@@ -1,17 +1,133 @@
+// Launch state belongs to a game, not its selected profile or current tab.
+const gameControlStates=new Map()
+function gameControl(id){
+ if(!gameControlStates.has(id))gameControlStates.set(id,{phase:'idle',mode:true,tokens:[],folder:'',preparing:false,deadline:0,revision:0,query:null,lastPoll:0,error:''})
+ return gameControlStates.get(id)
+}
+function renderGameControls(){
+ if(!g||!$('launch')||!$('plain'))return
+ const c=gameControl(g.id),working=c.phase==='launching'||c.phase==='stopping'
+ for(const modded of [false,true]){
+  const button=$(modded?'launch':'plain'),selected=c.mode===modded,active=c.phase!=='idle'&&selected
+  button.disabled=c.phase!=='idle'&&(!selected||working||c.preparing)
+  button.setAttribute('aria-busy',String(active&&working))
+  button.classList.toggle('stopGame',active&&c.phase==='running')
+  const label=active?c.phase:'idle'
+  if(button.dataset.gameControl===label)continue
+  button.dataset.gameControl=label
+  button.innerHTML=active?(working?'<span class="launchSpinner" aria-hidden="true"></span> '+(c.phase==='stopping'?'Stopping':'Launching'):'<svg class="stopGameIcon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="1"/></svg> Stop Game'):(modded?'▶ Play modded':'Play standard')
+ }
+}
+function gameControlNote(id,text){if(g?.id===id)note(text,true)}
+async function refreshGameControl(id,force=false){
+ const c=gameControl(id)
+ if(c.query){if(!force)return c.query;await c.query.catch(()=>{})}
+ if(c.query)return c.query
+ const revision=c.revision,folder=(c.phase==='idle'?state[id]?.folder||c.folder:c.folder||state[id]?.folder)||''
+ const task=(async()=>{
+  try{
+   const live=await api('gameStatus',{id,folder})
+   if(revision!==c.revision)return live
+   c.error='';c.lastPoll=Date.now();c.folder=live.folder;c.tokens=live.tokens
+   if(live.tokens.length){
+    if(c.phase==='stopping'){
+     if(Date.now()>c.deadline){c.phase='running';gameControlNote(id,'The game is still running. Save or close any in-game exit prompts, then try Stop Game again.')}
+    }else if(!c.preparing)c.phase='running'
+   }else if(c.phase==='running'||c.phase==='stopping'){
+    const stopped=c.phase==='stopping';c.phase='idle'
+    if(stopped)gameControlNote(id,'Game stopped')
+   }else if(c.phase==='launching'&&!c.preparing){
+    if(!live.folder){c.phase='idle';gameControlNote(id,'Launch requested. Choose the game folder in Settings to detect when it starts and use Stop Game.')}
+    else if(Date.now()>c.deadline){c.phase='idle';gameControlNote(id,'The game has not appeared yet. Check the launcher or launch options before trying again.')}
+   }
+   if(g?.id===id)renderGameControls()
+   return live
+  }catch(error){
+   if(revision===c.revision){
+    c.lastPoll=Date.now()
+    if(!c.preparing&&(c.phase==='launching'||c.phase==='stopping'))c.phase=c.tokens.length?'running':'idle'
+    if(c.error!==error.message){c.error=error.message;gameControlNote(id,'Could not check the game: '+error.message)}
+    if(g?.id===id)renderGameControls()
+   }
+   throw error
+  }
+ })()
+ c.query=task
+ try{return await task}finally{if(c.query===task)c.query=null}
+}
+function pollGameControls(){
+ const ids=new Set([...gameControlStates].filter(([,c])=>['launching','stopping'].includes(c.phase)&&!c.preparing).map(([id])=>id))
+ if(g&&!document.hidden&&effectsState.focused)ids.add(g.id)
+ for(const id of ids){const c=gameControl(id);if(!c.preparing&&!c.query&&Date.now()-c.lastPoll>=(c.phase==='idle'?10000:1500))refreshGameControl(id).catch(()=>{})}
+}
+async function gameButton(modded){
+ const c=gameControl(g.id)
+ if(c.phase==='running')return stopGame()
+ if(c.phase!=='idle')return
+ return launch(modded)
+}
+async function stopGame(){
+ const id=g.id,c=gameControl(id)
+ c.revision++
+ const live=await refreshGameControl(id,true)
+ if(!live.tokens.length){renderGameControls();return}
+ c.phase='stopping';c.deadline=Date.now()+15000;renderGameControls()
+ try{
+  await api('closeGame',{id,folder:live.folder,tokens:live.tokens})
+  await refreshGameControl(id,true)
+ }catch(error){
+  await refreshGameControl(id,true).catch(()=>{})
+  if(c.phase==='stopping')c.phase=c.tokens.length?'running':'idle'
+  renderGameControls();throw error
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollGameControls()})
+window.addEventListener('ember-window-state',event=>{if(event.detail?.focused)pollGameControls()})
+
+async function matchImportedCatalog(preview){
+ note('Checking imported mods on Thunderstore…',true)
+ for(let i=0;i<100&&catalogLoading;i++)await new Promise(resolve=>setTimeout(resolve,100))
+ for(const mod of preview.mods){
+  const source=String(mod.sourceName||'').toLowerCase(),name=mod.name.toLowerCase()
+  let candidates=records.filter(x=>!loaders.has(x.key)&&(x.name.toLowerCase()===name||x.key.toLowerCase()===source||source.startsWith(x.key.toLowerCase()+'-')))
+  const owned=candidates.filter(x=>x.owner.toLowerCase()===mod.owner.toLowerCase())
+  if(owned.length)candidates=owned
+  if(candidates.length!==1)continue
+  const candidate=candidates[0]
+  let version=mod.version==='Unknown'?'':String(mod.version).replace(/^v(?=\d)/,'')
+  const sourceVersion=source.startsWith(candidate.key.toLowerCase()+'-')?source.slice(candidate.key.length+1):''
+  if(!version&&/^\d+\.\d+\.\d+$/.test(sourceVersion))version=sourceVersion
+  try{
+   const versions=version&&candidate.history&&candidate.versions[0][0]!==version?await historyFor(candidate):candidate.versions
+   const release=versions.find(v=>!version||v[0]===version)
+   if(!release)continue
+   const full=candidate.key+'-'+release[0]
+   note('Verifying Thunderstore package · '+candidate.name,true)
+   await api('download',{full})
+   if(await api('matchCustomMod',{token:preview.token,key:mod.key,full}))mod.thunderstore={key:candidate.key,version:release[0],name:candidate.name,owner:candidate.owner,icon:candidate.icon}
+  }catch{mod.catalogCheckFailed=true}
+ }
+ note('')
+}
 async function importCustomMods(source='folder'){
  if(!g||tab!=='My mods')throw Error('Open a game’s My mods tab before dropping files.')
  if(source==='folder'&&!await ask('Import custom mod','Select a folder containing all the files for the mod you want to add. If you downloaded a ZIP, extract it first, then select the extracted mod folder. Keep the mod’s subfolders intact.','Choose folder'))return
- const game=g.id,target=profile(),expected=JSON.parse(JSON.stringify(mods()))
+ const game=g.id,target=profile()
  note('Reading custom mod files…',true)
  const preview=await api('previewCustomMods',{source})
  note('')
  if(!preview)return
+ await matchImportedCatalog(preview)
  if(g.id!==game||profile()!==target)throw Error('The active profile changed. Choose the files again.')
  openSheet(source==='folder'?'Import custom mod':'Import custom mods',g.name+' / '+target,
-  '<p>These files will be added to this profile and loaded on your next modded launch. Keep multi-file mods together in one folder or ZIP. The selected game’s '+esc(loaderName(g))+' loader and any dependencies must already be installed.</p><div class="importPackages">'+preview.mods.map(m=>'<article class="importPackage"><img alt="" src="'+esc(m.icon)+'"><div class="grow"><strong>'+esc(m.name)+'</strong> <span class="importedTag">Imported</span><small>'+esc(m.owner)+' · '+esc(m.version)+' · '+bytesLabel(m.size)+'</small><p>'+esc(m.description)+'</p>'+(m.deps.length?'<small>Required: '+esc(m.deps.join(', '))+'</small>':'')+(mods()[m.key]?'<small>Already in this profile; its enabled state will be kept.</small>':'')+'</div></article>').join('')+'</div>',
+  '<p>These mods will be added to this profile for the next modded launch. Verified Thunderstore matches use the catalog package and normal dependency/update handling. Unmatched or modified files stay local with an Imported tag.</p><div class="importPackages">'+preview.mods.map(m=>{
+   const match=m.thunderstore,view=match||m
+   return '<article class="importPackage"><img alt="" src="'+esc(view.icon)+'"><div class="grow"><strong>'+esc(view.name)+'</strong> <span class="importedTag">'+(match?'Thunderstore':'Imported')+'</span><small>'+esc(view.owner)+' · '+esc(view.version)+' · '+bytesLabel(m.size)+'</small><p>'+esc(m.description)+'</p>'+(match?'<small>Verified matching files · installs the Thunderstore version.</small>':(m.deps.length?'<small>Required: '+esc(m.deps.join(', '))+'</small>':'')+(m.catalogCheckFailed?'<small>Could not verify a Thunderstore match. The local files will be imported.</small>':'')+(mods()[m.key]?'<small>Already in this profile; its enabled state will be kept.</small>':''))+'</div></article>'
+  }).join('')+'</div>',
   '<button id="commitCustomMods" class="primary">Add to profile</button>')
  $('commitCustomMods').onclick=submitSheet(async()=>{
-  const result=await api('commitCustomMods',{token:preview.token,expectedMods:expected,profile:target})
+  for(const mod of preview.mods)if(mod.thunderstore&&!await install(mod.thunderstore.key,mod.thunderstore.version,false))return
+  const result=await api('commitCustomMods',{token:preview.token,expectedMods:JSON.parse(JSON.stringify(mods())),profile:target})
   state=result.state;sheet.close();shell();note('Imported mods added to '+target+' · Changes apply on next modded launch')
  })
 }
@@ -437,7 +553,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','snow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still and pauses snow. Snow and flames animate in normal and maximized windows while the app is active. Borders stay static and snow is hidden when minimized or inactive.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.1.8</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','snow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still and pauses snow. Snow and flames animate in normal and maximized windows while the app is active. Borders stay static and snow is hidden when minimized or inactive.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.1.9</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  setupDeveloperPanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{

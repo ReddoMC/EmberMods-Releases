@@ -107,7 +107,45 @@ unsafe extern "system" fn window(hwnd: Handle, param: isize) -> i32 {
     1
 }
 pub fn tokens(g: &V, dir: &Path) -> Result<Vec<String>> {
-    Ok(matching(g, dir)?.into_iter().map(|(_, token)| token).collect())
+    Ok(matching(g, dir)?
+        .into_iter()
+        .map(|(_, token)| token)
+        .collect())
+}
+
+// Read-only live state for either launch mode; standard play is never added to
+// the modded playtime tracker. Once known, the UI pins the installation path.
+pub fn status(root: &Path, g: &V, folder: &str) -> Result<V> {
+    let preferred = if folder.is_empty() {
+        let state: V = if root.join("library.json").is_file() {
+            serde_json::from_slice(&fs::read(root.join("library.json"))?)?
+        } else {
+            json!({})
+        };
+        s(&state[g["id"].to_string()]["folder"]).to_owned()
+    } else {
+        folder.to_owned()
+    };
+    let dir = if preferred.is_empty() {
+        detected_folder(g)
+    } else {
+        Some(PathBuf::from(preferred))
+    };
+    let Some(dir) = dir.filter(|d| d.is_dir()) else {
+        return Ok(json!({"folder":"","tokens":[]}));
+    };
+    let mut game = g.clone();
+    if let Some(exe) = epic::executable(g, &dir)
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+    {
+        let list = game["exe"]
+            .as_array_mut()
+            .context("Missing executable list")?;
+        if !list.iter().any(|e| s(e).eq_ignore_ascii_case(&exe)) {
+            list.push(json!(exe));
+        }
+    }
+    Ok(json!({"folder":dir,"tokens":tokens(&game,&dir)?}))
 }
 
 pub fn guard(g: &V, dir: &Path, op: &str, input: &V) -> Result<Option<V>> {
@@ -155,9 +193,152 @@ mod tests {
         let dir = exe.parent().unwrap();
         let game = json!({"exe":[exe.file_name().unwrap().to_string_lossy()],"loader":"none"});
         let found = tokens(&game, dir)?;
-        let (_, own_token) = identity(std::process::id()).context("Cannot identify test process")?;
+        let (_, own_token) =
+            identity(std::process::id()).context("Cannot identify test process")?;
         assert!(found.contains(&own_token));
-        assert!(tokens(&json!({"exe":["not-a-running-game.exe"],"loader":"none"}), dir)?.is_empty());
+        assert!(
+            tokens(
+                &json!({"exe":["not-a-running-game.exe"],"loader":"none"}),
+                dir
+            )?
+            .is_empty()
+        );
         Ok(())
+    }
+    #[test]
+    #[ignore = "Spawned only by the controlled close-game test"]
+    fn controlled_game_window_child() {
+        if std::env::var_os("EMBER_GAME_WINDOW_CHILD").is_none() {
+            return;
+        }
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(3)
+        });
+        use tao::{
+            event::{Event, WindowEvent},
+            event_loop::{ControlFlow, EventLoopBuilder},
+            platform::windows::EventLoopBuilderExtWindows,
+            window::WindowBuilder,
+        };
+        let events = EventLoopBuilder::<()>::new().with_any_thread(true).build();
+        let window = WindowBuilder::new()
+            .with_title("EmberMods controlled game fixture")
+            .build(&events)
+            .unwrap();
+        fs::write(
+            std::env::current_exe()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("window-ready"),
+            b"ready",
+        )
+        .unwrap();
+        events.run(move |event, _, flow| {
+            let _keep = &window;
+            *flow = ControlFlow::Wait;
+            if matches!(
+                event,
+                Event::WindowEvent {
+                    event: WindowEvent::CloseRequested,
+                    ..
+                }
+            ) {
+                std::process::exit(0)
+            }
+        });
+    }
+    #[test]
+    fn live_status_and_close_match_only_the_controlled_game_session() -> Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "ember-game-control-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        fs::create_dir(&root)?;
+        let exe = root.join("ControlledGame.exe");
+        fs::copy(std::env::current_exe()?, &exe)?;
+        struct TestChild(std::process::Child);
+        impl Drop for TestChild {
+            fn drop(&mut self) {
+                if !matches!(self.0.try_wait(), Ok(Some(_))) {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+        }
+        let mut owned_child = TestChild(
+            Command::new(fs::canonicalize(&exe)?)
+                .args([
+                    "--exact",
+                    "running::tests::controlled_game_window_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("EMBER_GAME_WINDOW_CHILD", "1")
+                .spawn()?,
+        );
+        let child = &mut owned_child.0;
+        let g = json!({"id":0,"loader":"none","exe":["ControlledGame.exe"]});
+        let result = (|| -> Result<()> {
+            let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while !root.join("window-ready").is_file() {
+                ensure!(
+                    child.try_wait()?.is_none(),
+                    "Controlled game exited before opening a window"
+                );
+                ensure!(
+                    std::time::Instant::now() < limit,
+                    "Controlled game window did not appear"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            let live = status(&root, &g, root.to_str().unwrap())?;
+            ensure!(
+                live["tokens"].as_array().unwrap().len() == 1,
+                "Controlled game was not detected: {live}"
+            );
+            ensure!(
+                guard(&g, &root, "closeGame", &json!({"tokens":["stale-session"]})).is_err(),
+                "Stale session was accepted"
+            );
+            ensure!(child.try_wait()?.is_none(), "Stale request closed the game");
+            ensure!(
+                guard(&g, &root, "closeGame", &json!({"tokens":live["tokens"]}))?
+                    == Some(json!(true)),
+                "Close request failed"
+            );
+            let exit = loop {
+                if let Some(exit) = child.try_wait()? {
+                    break exit;
+                }
+
+                ensure!(
+                    std::time::Instant::now() < limit,
+                    "Controlled game did not close normally"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            };
+            ensure!(
+                exit.success(),
+                "Controlled game did not exit gracefully: {exit}"
+            );
+            assert!(
+                status(&root, &g, root.to_str().unwrap())?["tokens"]
+                    .as_array()
+                    .unwrap()
+                    .is_empty()
+            );
+            Ok(())
+        })();
+        if child.try_wait()?.is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let _ = fs::remove_dir_all(&root);
+        result
     }
 }
