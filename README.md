@@ -144,14 +144,14 @@ remain maintainer operations using the existing release identity.
 The **Christmas** preset in Appearance combines a red accent, evergreen panels and
 matching red/green/gold flames. **Falling snow** is a separate saved on/off setting:
 small white particles fall in normal and maximized windows while the app is active, without
-intercepting clicks. Restored, minimized, hidden or unfocused windows keep a static
+intercepting clicks. Minimized, hidden or inactive windows keep a static
 flame border and hide snow. Reduced motion keeps effects static. The glow moves a
 pre-rendered gradient under a stationary mask instead of repainting a window-sized
 gradient each frame; pointer updates are localized and capped at about 30 Hz.
 
 ## Releases and trust
 
-v1.1.5 includes a signed `update.json` for the published Windows installer and
+v1.1.7 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
