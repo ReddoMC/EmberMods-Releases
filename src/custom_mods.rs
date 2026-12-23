@@ -583,6 +583,61 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn enabled_disabled_and_removed_imports_rebuild_the_active_profile() -> Result<()> {
+        let root = root();
+        let cache = root.join("Downloads");
+        fs::create_dir(&cache)?;
+        let source = root.join("main.lua");
+        fs::write(&source, b"local mod")?;
+        let (m, data) = make(&source, "none")?;
+        fs::write(cache.join(format!("{}.zip", s(&m["full"]))), data)?;
+        let key = s(&m["key"]);
+        let profile = root.join("Default");
+        let g = json!({"loader":"none"});
+        let mut mods = json!({key:m});
+        let active = loaders::prepare(&g, &profile, &cache, &mods)?;
+        let file = active.join(format!("mods/{key}/main.lua"));
+        assert!(file.is_file());
+        mods[key]["off"] = json!(true);
+        loaders::prepare(&g, &profile, &cache, &mods)?;
+        assert!(!file.exists());
+        mods[key]["off"] = json!(false);
+        loaders::prepare(&g, &profile, &cache, &mods)?;
+        assert!(file.is_file());
+        mods.as_object_mut().unwrap().remove(key);
+        loaders::prepare(&g, &profile, &cache, &mods)?;
+        assert!(!file.exists());
+        #[cfg(windows)]
+        {
+            let source = root.join("Example.dll");
+            fs::write(&source, b"plugin")?;
+            let (m, data) = make(&source, "bepinex")?;
+            fs::write(cache.join(format!("{}.zip", s(&m["full"]))), data)?;
+            let loader = loader_ids()[0];
+            let full = format!("{loader}-1.0.0");
+            zip(
+                &cache.join(format!("{full}.zip")),
+                &[(MONO, b"preloader"), ("winhttp.dll", b"bootstrap")],
+            );
+            let key = s(&m["key"]);
+            let mut mods = json!({loader:{"full":full,"deps":[]},key:m});
+            let active = prepare_game(&profile, &cache, &mods, &V::Null)?;
+            let file = active.join(format!("BepInEx/plugins/{key}/Example.dll"));
+            assert!(file.is_file());
+            mods[key]["off"] = json!(true);
+            prepare_game(&profile, &cache, &mods, &V::Null)?;
+            assert!(!file.exists());
+            mods[key]["off"] = json!(false);
+            prepare_game(&profile, &cache, &mods, &V::Null)?;
+            assert!(file.is_file());
+            mods.as_object_mut().unwrap().remove(key);
+            prepare_game(&profile, &cache, &mods, &V::Null)?;
+            assert!(!file.exists());
+        }
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+    #[test]
     fn unsafe_duplicate_and_empty_archives_rejected() -> Result<()> {
         let root = root();
         let path = root.join("Example.zip");
