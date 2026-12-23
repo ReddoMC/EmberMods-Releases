@@ -211,6 +211,10 @@ mod tests {
         if std::env::var_os("EMBER_GAME_WINDOW_CHILD").is_none() {
             return;
         }
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(3)
+        });
         use tao::{
             event::{Event, WindowEvent},
             event_loop::{ControlFlow, EventLoopBuilder},
@@ -257,15 +261,27 @@ mod tests {
         fs::create_dir(&root)?;
         let exe = root.join("ControlledGame.exe");
         fs::copy(std::env::current_exe()?, &exe)?;
-        let mut child = Command::new(&exe)
-            .args([
-                "--exact",
-                "running::tests::controlled_game_window_child",
-                "--ignored",
-                "--nocapture",
-            ])
-            .env("EMBER_GAME_WINDOW_CHILD", "1")
-            .spawn()?;
+        struct TestChild(std::process::Child);
+        impl Drop for TestChild {
+            fn drop(&mut self) {
+                if !matches!(self.0.try_wait(), Ok(Some(_))) {
+                    let _ = self.0.kill();
+                    let _ = self.0.wait();
+                }
+            }
+        }
+        let mut owned_child = TestChild(
+            Command::new(fs::canonicalize(&exe)?)
+                .args([
+                    "--exact",
+                    "running::tests::controlled_game_window_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("EMBER_GAME_WINDOW_CHILD", "1")
+                .spawn()?,
+        );
+        let child = &mut owned_child.0;
         let g = json!({"id":0,"loader":"none","exe":["ControlledGame.exe"]});
         let result = (|| -> Result<()> {
             let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -281,20 +297,35 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
             let live = status(&root, &g, root.to_str().unwrap())?;
-            assert_eq!(live["tokens"].as_array().unwrap().len(), 1);
-            assert!(guard(&g, &root, "closeGame", &json!({"tokens":["stale-session"]})).is_err());
-            assert!(child.try_wait()?.is_none());
-            assert_eq!(
-                guard(&g, &root, "closeGame", &json!({"tokens":live["tokens"]}))?,
-                Some(json!(true))
+            ensure!(
+                live["tokens"].as_array().unwrap().len() == 1,
+                "Controlled game was not detected: {live}"
             );
-            while child.try_wait()?.is_none() {
+            ensure!(
+                guard(&g, &root, "closeGame", &json!({"tokens":["stale-session"]})).is_err(),
+                "Stale session was accepted"
+            );
+            ensure!(child.try_wait()?.is_none(), "Stale request closed the game");
+            ensure!(
+                guard(&g, &root, "closeGame", &json!({"tokens":live["tokens"]}))?
+                    == Some(json!(true)),
+                "Close request failed"
+            );
+            let exit = loop {
+                if let Some(exit) = child.try_wait()? {
+                    break exit;
+                }
+
                 ensure!(
                     std::time::Instant::now() < limit,
                     "Controlled game did not close normally"
                 );
                 std::thread::sleep(std::time::Duration::from_millis(50));
-            }
+            };
+            ensure!(
+                exit.success(),
+                "Controlled game did not exit gracefully: {exit}"
+            );
             assert!(
                 status(&root, &g, root.to_str().unwrap())?["tokens"]
                     .as_array()
