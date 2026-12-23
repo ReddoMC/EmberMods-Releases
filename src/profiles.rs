@@ -415,6 +415,8 @@ pub fn import(root: &Path, g: &V, input: &V) -> Result<V> {
                 .with_context(|| format!("Could not restore {full}"))?
                 .1
         };
+        let mut value = value;
+        if let Some(groups) = old[&key].get("groups") { value["groups"] = groups.clone(); }
         mods[key] = value;
     }
     state[&id]["profiles"][name] = mods;

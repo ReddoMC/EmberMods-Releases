@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img">
+<title>Ember Detect magnifier symbol</title>
+<g transform="translate(59,59)" fill="#F23838">
+<path d="M277 245 L394 362 V380 L380 394 H362 L245 277 Z"/>
+<path d="M94 0 H226 L320 94 V226 L226 320 H94 L0 226 V94 Z M110 39 H210 L281 110 V210 L210 281 H110 L39 210 V110 Z" fill-rule="evenodd"/>
+<path d="M 162,0 L 225,102 L 208,182 L 239,182 L 264,134 L 320,239 L 280,300 L 138,300 L 158,263 L 240,263 L 260,228 L 126,228 L 70,335 L 256,335 L 218,397 L 70,397 L 0,279 L 61,150 L 74,174 L 151,72 Z" transform="translate(88,70.675) scale(.45)"/>
+</g>
+</svg>

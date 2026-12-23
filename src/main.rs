@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod catalog;
+mod detect;
 mod custom_mods;
 mod window_effects;
 mod bootstrap;
@@ -632,6 +633,9 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     if op == "matchCustomMod" {return custom_mods::match_thunderstore(root,g,&input);}
     if op == "previewCustomMods" {return custom_mods::preview(root,g,s(&input["source"]));}
     if op == "commitCustomMods" {return custom_mods::commit(root,g,&input);}
+    if op == "migrationScan" {return detect::discover(games,input["pick"]==true);}
+    if op == "migrationPreview" {return detect::preview(g,&input);}
+    if op == "inspectMods" {return detect::inspect(&cache,&input["mods"]);}
     if op == "profileAction" { return profile_actions::manage(root,g,&input); }
     if op == "importPlan" { return profiles::plan(root, g, &input); }
     if op == "commitImport" {
@@ -877,6 +881,8 @@ fn app_icon() -> Option<tao::window::Icon> {
 }
 fn asset(url: &str) -> Option<(&'static str, &'static [u8])> {
     let bytes: &'static [u8] = match url {
+        "/detect.svg" => return Some(("image/svg+xml",include_bytes!("assets/ember-detect-logo.svg"))),
+        "/detect-mark.svg" => return Some(("image/svg+xml",include_bytes!("assets/ember-detect-mark.svg"))),
         "/logo.svg" => {
             return Some((
                 "image/svg+xml",
