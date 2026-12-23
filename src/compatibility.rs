@@ -103,7 +103,8 @@ fn nested_steam_install() -> Result<()> {
     fs::write(&manifest, "\"appid\" \"123\"\n\"installdir\" \"Someone's Game & DLC!\"\n\"StateFlags\" \"4\"")?;
     let games = json!([game]);
     let suffix = steam::suffix(&game);
-    assert_eq!(steam::installed_at(&root, &games)["28"], json!(base.join(suffix)));
+    let installed = steam::installed_at(&root, &games);
+    assert_eq!(Path::new(s(&installed["28"])).canonicalize()?, dir.canonicalize()?);
     assert!(steam::game_command(&root, "123", &dir, suffix).is_some());
     assert!(steam::game_command(&root, "123", &base, suffix).is_none());
     fs::write(manifest, "\"appid\" \"123\"\n\"installdir\" \"..\"\n\"StateFlags\" \"4\"")?;
