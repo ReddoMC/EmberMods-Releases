@@ -35,6 +35,16 @@ pub fn libraries(root: &Path) -> Vec<PathBuf> {
     }
     roots
 }
+pub fn suffix(game: &V) -> &Path {
+    let mut parts = Path::new(s(&game["folder"])).components();
+    parts.next();
+    parts.as_path()
+}
+fn install_name(name: &str) -> bool {
+    !name.is_empty() && !name.ends_with(['.', ' '])
+        && !name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])
+        && !name.chars().any(char::is_control)
+}
 // Read each library's installed manifests once, rather than running registry
 // detection separately for every catalog entry. A catalog Steam ID alone is not
 // evidence that the game is installed.
@@ -68,7 +78,7 @@ pub fn installed_at(root: &Path, games: &V) -> V {
             let Some(folder) = text
                 .lines()
                 .find_map(|line| field(line, "installdir"))
-                .filter(|v| valid(v))
+                .filter(|v| install_name(v))
             else {
                 continue;
             };
@@ -82,7 +92,7 @@ pub fn installed_at(root: &Path, games: &V) -> V {
                 .flatten()
                 .filter(|g| s(&g["steam"]) == app)
             {
-                installed.insert(game["id"].to_string(), json!(folder));
+                installed.insert(game["id"].to_string(), json!(folder.join(suffix(game))));
             }
         }
     }
@@ -94,7 +104,11 @@ pub fn installed(games: &V) -> V {
         .unwrap_or_else(|| json!({}))
 }
 // A Steam ID in the catalog alone is insufficient for a user-selected folder.
-pub fn command(root: &Path, app: &str, dir: &Path) -> Option<Command> {
+#[cfg(test)]
+fn command(root: &Path, app: &str, dir: &Path) -> Option<Command> {
+    game_command(root, app, dir, Path::new(""))
+}
+pub fn game_command(root: &Path, app: &str, dir: &Path, suffix: &Path) -> Option<Command> {
     if app.is_empty()
         || !app.bytes().all(|b| b.is_ascii_digit())
         || !root.join("Steam.exe").is_file()
@@ -113,10 +127,10 @@ pub fn command(root: &Path, app: &str, dir: &Path) -> Option<Command> {
         let Some(folder) = manifest.lines().find_map(|l| field(l, "installdir")) else {
             continue;
         };
-        if !valid(folder) {
+        if !install_name(folder) {
             continue;
         }
-        let Ok(expected) = apps.join("common").join(folder).canonicalize() else {
+        let Ok(expected) = apps.join("common").join(folder).join(suffix).canonicalize() else {
             continue;
         };
         if actual

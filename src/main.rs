@@ -1,5 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod catalog;
+#[cfg(test)]
+mod compatibility;
 mod loaders;
 mod logs;
 mod profiles;
@@ -139,7 +141,7 @@ fn extract(data: Vec<u8>, dir: &Path, key: &str, loader: bool) -> Result<()> {
         let dest = if loader {
             if lower == "winhttp.dll" || lower == "doorstop_config.ini" {
                 dir.join(lower)
-            } else if let Some(j) = parts.iter().position(|x| *x == "dotnet") {
+            } else if let Some(j) = parts.iter().position(|x| *x == "dotnet" || *x == "mono") {
                 dir.join(parts[j..].join("/"))
             } else if let Some(j) = parts.iter().position(|x| x.eq_ignore_ascii_case("BepInEx")) {
                 dir.join(parts[j..].join("/"))
@@ -198,7 +200,11 @@ fn merge(old: &Path, new: &Path) -> Result<()> {
 fn loader_ids() -> Vec<&'static str> {
     serde_json::from_str(include_str!("loaders.json")).unwrap()
 }
+#[cfg(test)]
 fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
+    prepare_game(profile, cache, mods, &V::Null)
+}
+fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<PathBuf> {
     let ids = loader_ids();
     let count = mods
         .as_object()
@@ -233,9 +239,12 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
         ensure!(key == &format!("{a}-{b}"), "Invalid mod name");
         for dep in m["deps"].as_array().context("Missing dependencies")? {
             let (owner, name, _) = package(s(dep))?;
-            let other = &mods[format!("{owner}-{name}")];
+            let requested = format!("{owner}-{name}");
+            let key = aliases[&requested].as_str().unwrap_or(&requested);
+            let other = &mods[&requested];
+            let replacement = &mods[key];
             ensure!(
-                other.is_object() && other["off"] != true,
+                (other.is_object() && other["off"] != true) || (ids.contains(&key) && replacement.is_object() && replacement["off"] != true),
                 "Enable or download {owner}-{name} first"
             );
         }
@@ -250,6 +259,10 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
     }
     ensure!(
         (stage.join(MONO).is_file()
+            || (stage.join(OLD_IL).is_file()
+                && stage.join("mono/MonoBleedingEdge/EmbedRuntime/mono-2.0-sgen.dll").is_file()
+                && stage.join("mono/MonoBleedingEdge/etc/mono/config").is_file()
+                && stage.join("mono/Managed/mscorlib.dll").is_file())
             || (stage.join(IL).is_file()
                 && stage.join("dotnet/coreclr.dll").is_file()
                 && stage.join("dotnet/System.Private.CoreLib.dll").is_file()))
@@ -260,8 +273,8 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
         &active.join("BepInEx/config"),
         &stage.join("BepInEx/config"),
     )?;
-    if stage.join(IL).is_file() {
-        for sub in ["BepInEx/interop", "BepInEx/unity-libs", "BepInEx/cache"] {
+    if stage.join(IL).is_file() || stage.join(OLD_IL).is_file() {
+        for sub in ["BepInEx/unhollowed", "BepInEx/interop", "BepInEx/unity-libs", "BepInEx/cache"] {
             merge(&active.join(sub), &stage.join(sub))?
         }
     }
@@ -276,17 +289,27 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
     Ok(active)
 }
 fn steam_folder(g: &V) -> Option<PathBuf> {
-    steam::libraries(&steam::root()?)
+    if s(&g["folder"]).is_empty() { return None; }
+    let root = steam::root()?;
+    let installed = steam::installed_at(&root, &json!([g]));
+    steam::libraries(&root)
         .into_iter()
         .map(|r| r.join("steamapps/common").join(s(&g["folder"])))
+        .chain(installed[g["id"].to_string()].as_str().map(PathBuf::from))
         .find(|dir| {
             g["exe"].as_array().is_some_and(|names| {
                 names.iter().any(|name| {
-                    dir.join(s(name)).is_file()
+                    !s(name).eq_ignore_ascii_case("NorthstarLauncher.exe") && dir.join(s(name)).is_file()
                         || g["loader"] == "rivet" && dir.join("Release").join(s(name)).is_file()
                 })
             })
         })
+}
+const OLD_IL: &str = "BepInEx/core/BepInEx.IL2CPP.dll";
+const BACKEND: &str = "[UnityDoorstop]\r\nenabled=false\r\n; EmberMods managed\r\n[MonoBackend]\r\nruntimeLib=mono\\MonoBleedingEdge\\EmbedRuntime\\mono-2.0-sgen.dll\r\nconfigDir=mono\\MonoBleedingEdge\\etc\r\ncorlibDir=mono\\Managed\r\n";
+fn managed_cfg(active: &Path) -> Result<&'static str> {
+    let door = Doorstop::read(active)?;
+    Ok(if active.join(OLD_IL).is_file() { BACKEND } else { door.cfg() })
 }
 const IL: &str = "BepInEx/core/BepInEx.Unity.IL2CPP.dll";
 const MONO: &str = "BepInEx/core/BepInEx.Preloader.dll";
@@ -311,7 +334,7 @@ impl Doorstop {
         if ini == MANAGED {
             return Ok(Self::Current);
         }
-        if ini == LEGACY {
+        if ini == LEGACY || ini == BACKEND {
             return Ok(Self::Legacy);
         }
         bail!("Unrecognized Doorstop configuration. Check your game's BepInEx package.")
@@ -343,10 +366,10 @@ fn launch_args(active: &Path, il2cpp: bool, door: Doorstop) -> Vec<std::ffi::OsS
         "true".into(),
         door.target().into(),
         active
-            .join(if il2cpp { IL } else { MONO }.replace("/", "\\"))
+            .join(if !il2cpp { MONO } else if door == Doorstop::Legacy { OLD_IL } else { IL }.replace("/", "\\"))
             .into_os_string(),
     ];
-    if il2cpp {
+    if il2cpp && door == Doorstop::Current {
         args.extend([
             std::ffi::OsString::from("--doorstop-clr-runtime-coreclr-path"),
             active.join("dotnet").join("coreclr.dll").into_os_string(),
@@ -368,7 +391,7 @@ fn check_loader(active: &Path, dir: &Path) -> Result<&'static str> {
         "Existing winhttp.dll differs. No game files changed."
     );
     let cfg = fs::read(&ini).context("Existing loader configuration missing")?;
-    if cfg == Doorstop::read(active)?.cfg().as_bytes() {
+    if cfg == managed_cfg(active)?.as_bytes() {
         return Ok("EmberMods loader");
     }
     ensure!(
@@ -383,7 +406,7 @@ fn bootstrap(active: &Path, game: &Path, remove: bool) -> Result<()> {
     let dll = game.join("winhttp.dll");
     let ini = game.join("doorstop_config.ini");
     let bytes = fs::read(active.join("winhttp.dll"))?;
-    let cfg = Doorstop::read(active)?.cfg();
+    let cfg = managed_cfg(active)?;
 
     if dll.exists() || ini.exists() {
         ensure!(
@@ -448,6 +471,10 @@ fn game_folder(g: &V, folder: &str) -> Result<V> {
         "Choose a local installation folder."
     );
     let mut options = vec![path.to_owned()];
+    let suffix = steam::suffix(g);
+    if !suffix.as_os_str().is_empty() {
+        options.push(path.join(suffix));
+    }
     if let Some(sub) = Path::new(s(&g["folder"])).file_name() {
         options.push(path.join(sub))
     }
@@ -464,7 +491,7 @@ fn game_folder(g: &V, folder: &str) -> Result<V> {
             .unwrap()
             .iter()
             .map(s)
-            .filter(|x| x.to_lowercase().ends_with(".exe"))
+            .filter(|x| x.to_lowercase().ends_with(".exe") && !x.eq_ignore_ascii_case("NorthstarLauncher.exe"))
         {
             if dir.join(exe).is_file()
                 || g["loader"] == "rivet" && dir.join("Release").join(exe).is_file()
@@ -743,13 +770,14 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 ensure!(
                     matches!(
                         fs::read_to_string(dir.join("doorstop_config.ini"))?.as_str(),
-                        MANAGED | LEGACY
+                        MANAGED | LEGACY | BACKEND
                     ),
                     "This loader belongs to another installation. Left untouched."
                 );
             }
             if op == "remove" {
                 bootstrap(&profile.join("active"), dir, true)?;
+                loaders::deploy(g, &profile, dir, None, false)?;
                 return Ok(json!(true));
             }
 
@@ -770,15 +798,16 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
             };
             let result = (|| -> Result<V> {
                 ensure!(g["loader"] == "bepinex", "Unsupported loader");
-                let active = prepare(&profile, &cache, &input["mods"])?;
+                let active = prepare_game(&profile, &cache, &input["mods"], &g["loaderAliases"])?;
                 if let Some(log) = &session {
                     log.info("Profile prepared. Checking BepInEx and Doorstop.");
                 }
-                let il2cpp = active.join(IL).is_file();
+                let legacy_il = active.join(OLD_IL).is_file();
+                let il2cpp = legacy_il || active.join(IL).is_file();
                 let door = Doorstop::read(&active)?;
                 ensure!(
-                    !il2cpp || door == Doorstop::Current,
-                    "This IL2CPP pack needs a newer Doorstop runtime."
+                    !il2cpp || (legacy_il == (door == Doorstop::Legacy)),
+                    "The IL2CPP pack and Doorstop runtime do not match."
                 );
                 ensure!(
                     !dir.join("GameAssembly.dll").is_file() || il2cpp,
@@ -789,6 +818,10 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     "IL2CPP pack selected but GameAssembly.dll is missing. Check the game folder and loader."
                 );
                 let status = check_loader(&active, dir)?;
+                if legacy_il {
+                    if op != "check" { running::guard(g, dir, op, &input)?; }
+                    loaders::deploy(g, &profile, dir, Some(&active), op == "check")?;
+                }
                 if op == "check" {
                     return Ok(json!(status));
                 }
@@ -798,7 +831,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                 }
                 let log = session.as_ref().context("Missing launch session")?;
                 if let Some(steam) =
-                    steam::root().and_then(|root| steam::command(&root, s(&g["steam"]), dir))
+                    steam::root().and_then(|root| steam::game_command(&root, s(&g["steam"]), dir, steam::suffix(g)))
                 {
                     cmd = steam;
                     log.info(&format!(

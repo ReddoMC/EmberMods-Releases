@@ -71,7 +71,9 @@ fn plugin(g: &V, key: &str, path: &str) -> String {
         "none" | "lovely" => format!("mods/{key}/{path}"),
         "gdweave" => format!("GDWeave/mods/{key}/{path}"),
         "recursive-melonloader" => {
-            if let Some(rest) = strip(path, "UserData") {
+            if strip(path, "Plugins").is_some() || strip(path, "UserLibs").is_some() {
+                path.to_string()
+            } else if let Some(rest) = strip(path, "UserData") {
                 format!("UserData/{key}/{rest}")
             } else {
                 format!("Mods/{key}/{}", strip(path, "Mods").unwrap_or(path))
@@ -250,7 +252,7 @@ pub fn prepare(g: &V, profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf>
         unpack(g, key, data, &stage).with_context(|| format!("Cannot prepare {full}"))?;
     }
     let required: &[&str] = match kind {
-        "melonloader" | "recursive-melonloader" => &["MelonLoader", "version.dll"],
+        "melonloader" | "recursive-melonloader" => &["MelonLoader"],
         "lovely" => &["mods"],
         "godotml" => &["addons/mod_loader/mod_loader_setup.gd"],
         "gdweave" => &["GDWeave/core", "winmm.dll"],
@@ -272,6 +274,7 @@ pub fn prepare(g: &V, profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf>
         )
     }
     let alternatives: &[&str] = match kind {
+        "melonloader" | "recursive-melonloader" => &["version.dll", "winhttp.dll"],
         "lovely" => &["version.dll", "winmm.dll"],
         "return-of-modding" => &["d3d12.dll", "version.dll"],
         "shimloader" => &["dwmapi.dll", "dxgi.dll"],
@@ -430,6 +433,10 @@ fn walk(base: &Path, rel: &Path, out: &mut Files) -> Result<()> {
 fn runtime_files(g: &V, active: &Path) -> Result<Files> {
     let kind = s(&g["loader"]);
     let mut result = Files::new();
+    if kind == "bepinex" {
+        walk(active, Path::new("mono"), &mut result)?;
+        return Ok(result);
+    }
     for entry in fs::read_dir(active)? {
         let e = entry?;
         let name = e.file_name();
