@@ -1,4 +1,6 @@
 WHAT'S NEW IN 1.1.4
+- Christmas theme preset with festive red/green/gold flame colors.
+- Appearance > Falling snow adds continuous white particles, with live preview and saved on/off control.
 - Existing BepInEx/Doorstop installations can be backed up and switched to the profile loader from Play modded.
 - EmberMods-owned loader files update automatically between packs and profiles.
 - Game Settings > Remove / restore loader restores the original DLL and config; Open loader backups shows the preserved copies.

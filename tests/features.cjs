@@ -234,12 +234,25 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('#disableDeveloper');assert($('#developerPanel').hidden);assert.equal($('#developerToken').value,'')
  await click('#optionsCancel');await click('#settings')
  assert($('#developerPanel').hidden)
- const flames={red:['#ff214a','#ff5827','#ffba51','#fff5ce'],violet:['#7950ff','#b36bff','#eb9bff','#fff0ff'],blue:['#247bff','#2bbfff','#70e9ff','#e8fbff'],green:['#1ea477','#38dc9b','#b7f36b','#f0ffda'],orange:['#e64a1f','#ff8b38','#ffd276','#fff3d4']}
+ const flames={red:['#ff214a','#ff5827','#ffba51','#fff5ce'],violet:['#7950ff','#b36bff','#eb9bff','#fff0ff'],blue:['#247bff','#2bbfff','#70e9ff','#e8fbff'],green:['#1ea477','#38dc9b','#b7f36b','#f0ffda'],orange:['#e64a1f','#ff8b38','#ffd276','#fff3d4'],christmas:['#ef364f','#26bb77','#efce76','#fff9ee']}
  for(const [id,colors] of Object.entries(flames)){
   await click('[data-palette="'+id+'"]')
   for(const [i,key] of ['glowRed','glowOrange','glowGold','glowCore'].entries())assert.equal($('#color-'+key).value,colors[i])
  }
+ assert.equal($('#color-canvas').value,'#081510')
+ assert.equal($('#color-primary').value,'#e74858')
+ assert.equal($('#snowfall'),null)
+ $('#pref-snow').value='on';$('#pref-snow').dispatchEvent(new w.Event('change'))
+ assert.equal(w.document.querySelectorAll('#snowfall i').length,48)
+ assert.equal($('#snowfall').getAttribute('aria-hidden'),'true')
+ await click('#optionsCancel');assert.equal($('#snowfall'),null)
+ await click('#settings');$('#pref-snow').value='on';$('#pref-snow').dispatchEvent(new w.Event('change'));await click('#optionsSave')
+ assert.equal(saved.preferences.snow,'on')
+ await click('#settings');$('#pref-snow').value='off';$('#pref-snow').dispatchEvent(new w.Event('change'));assert.equal($('#snowfall'),null)
+ await click('#optionsCancel');assert.equal(w.document.querySelectorAll('#snowfall i').length,48)
+ await click('#settings');$('#pref-snow').value='off';$('#pref-snow').dispatchEvent(new w.Event('change'))
  await click('[data-palette="blue"]');await click('#optionsSave')
+ assert.equal(saved.preferences.snow,'off');assert.equal($('#snowfall'),null)
  assert.equal(saved.preferences.accent,'blue')
  await click('#settings')
  $('#color-primary').value='#ac3377'

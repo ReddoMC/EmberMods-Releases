@@ -125,6 +125,11 @@ The Windows validation workflow builds the app and runs its native Rust, mock UI
 packaged asset, and desktop startup checks. Installer signing and publication
 remain maintainer operations using the existing release identity.
 
+The **Christmas** preset in Appearance combines a red accent, evergreen panels and
+matching red/green/gold flames. **Falling snow** is a separate saved on/off setting:
+small white particles fall continuously while enabled and do not intercept clicks.
+Snow pauses for reduced motion and when the app is in the background.
+
 ## Releases and trust
 
 v1.1.4 includes a signed `update.json` for the published Windows installer and
