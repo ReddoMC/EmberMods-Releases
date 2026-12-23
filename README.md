@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.6/EmberMods-Setup-1.1.6-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the v1.1.5 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.7/EmberMods-Setup-1.1.7-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -143,7 +143,7 @@ remain maintainer operations using the existing release identity.
 
 The **Christmas** preset in Appearance combines a red accent, evergreen panels and
 matching red/green/gold flames. **Falling snow** is a separate saved on/off setting:
-small white particles fall while the window is maximized and active, without
+small white particles fall in normal and maximized windows while the app is active, without
 intercepting clicks. Restored, minimized, hidden or unfocused windows keep a static
 flame border and hide snow. Reduced motion keeps effects static. The glow moves a
 pre-rendered gradient under a stationary mask instead of repainting a window-sized
