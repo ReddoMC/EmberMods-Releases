@@ -265,7 +265,8 @@ const palettes={
  violet:['Iris','#9574ff','#100e17','#1f1b2b'],
  blue:['Lagoon','#4aabff','#08111a','#122130'],
  green:['Grove','#3fca95','#0a1210','#172622'],
- orange:['Copper','#ff8b45','#18110f','#291f1b']
+ orange:['Copper','#ff8b45','#18110f','#291f1b'],
+ christmas:['Christmas','#e74858','#081510','#122b20']
 }
 const flameDefaults={glowRed:'#ff214a',glowOrange:'#ff5827',glowGold:'#ffba51',glowCore:'#fff5ce'}
 const presetFlames={
@@ -273,11 +274,12 @@ const presetFlames={
  violet:{glowRed:'#7950ff',glowOrange:'#b36bff',glowGold:'#eb9bff',glowCore:'#fff0ff'},
  blue:{glowRed:'#247bff',glowOrange:'#2bbfff',glowGold:'#70e9ff',glowCore:'#e8fbff'},
  green:{glowRed:'#1ea477',glowOrange:'#38dc9b',glowGold:'#b7f36b',glowCore:'#f0ffda'},
- orange:{glowRed:'#e64a1f',glowOrange:'#ff8b38',glowGold:'#ffd276',glowCore:'#fff3d4'}
+ orange:{glowRed:'#e64a1f',glowOrange:'#ff8b38',glowGold:'#ffd276',glowCore:'#fff3d4'},
+ christmas:{glowRed:'#ef364f',glowOrange:'#26bb77',glowGold:'#efce76',glowCore:'#fff9ee'}
 }
 const flameFields={glowRed:'Ember',glowOrange:'Flame',glowGold:'Gold',glowCore:'Highlight'}
 function appPreferences(){
- const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',flameLayer:'under',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
+ const base={updates:'auto',density:'comfortable',order:'smart',landing:'Browse',accent:'red',scale:'100',sorting:'Downloads',pageSize:'40',icons:'show',detect:'auto',confirm:'multiple',motion:'auto',art:'banner',borderGlow:'off',flameLayer:'under',snow:'off',tracking:'on',cardActivity:'show',launchAction:'stay',catalogWorkers:'2',shelf:'all'}
  const p={...base,...(presetFlames[state.preferences?.accent]||flameDefaults),...state.preferences},colors=palettes[p.accent]||palettes.red
  for(const key of Object.keys(flameDefaults))if(!/^#[0-9a-f]{6}$/i.test(p[key]))p[key]=flameDefaults[key]
  return {primary:colors[1],canvas:colors[2],surface:colors[3],...p}
@@ -289,6 +291,7 @@ function frameSpectrum(p){
  return 'linear-gradient(110deg,'+[[red,0],[orange,14],[gold,21],[core,24],[warm,27],[tail,38],[deep,48],[red,50],[orange,64],[gold,71],[core,74],[warm,77],[tail,88],[deep,98],[red,100]].map(([color,stop])=>color+' '+stop+'%').join(',')+')'
 }
 const options={
+ snow:['Falling snow',{off:'Off',on:'On'}],
  flameLayer:['Flame position',{under:'Under UI elements',above:'Above UI elements'}],
  borderGlow:['Flame border glow',{off:'Off',subtle:'Subtle',vivid:'Vivid'}],
  tracking:['Modded playtime tracking',{on:'Enabled',off:'Disabled'}],
@@ -313,6 +316,19 @@ function lum(hex){
  const [r,g,b]=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
  return .2126*r+.7152*g+.0722*b
 }
+function snowEffect(enabled){
+ let layer=$('snowfall')
+ if(!enabled){layer?.remove();return}
+ if(layer)return
+ layer=document.createElement('div');layer.id='snowfall';layer.setAttribute('aria-hidden','true');layer.setAttribute('inert','')
+ for(let i=0;i<48;i++){
+  const flake=document.createElement('i')
+  flake.style.cssText='left:'+((i*37.31)%100).toFixed(2)+'%;--flake-size:'+(2+(i*7%10)/5)+'px;--snow-time:'+(10+i*7%9)+'s;--snow-delay:-'+(i*13%19)+'s;--snow-drift:'+((i*17%61)-30)+'px;--snow-rest:'+((i*23.17)%100).toFixed(2)+'vh;--snow-opacity:'+(0.4+(i*11%45)/100)
+  layer.append(flake)
+ }
+ document.body.append(layer)
+}
+document.addEventListener('visibilitychange',()=>document.body.classList.toggle('snowSleeping',document.hidden))
 function styleApp(p=prefs()){
  const root=document.documentElement
  for(const [k,v] of Object.entries({accent:p.primary,canvas:p.canvas,surface:p.surface,contrast:lum(p.primary)>.235?'#09090b':'white'}))root.style.setProperty('--'+k,v)
@@ -322,6 +338,9 @@ function styleApp(p=prefs()){
  document.body.classList.toggle('noArtwork',p.icons==='hide')
  document.body.classList.toggle('still',p.motion==='off')
  document.body.dataset.art=p.art
+ document.body.dataset.snow=p.snow
+ document.body.classList.toggle('snowSleeping',document.hidden)
+ snowEffect(p.snow==='on')
  root.style.setProperty('--frame-spectrum',frameSpectrum(p))
  root.style.setProperty('--frame-red',p.glowRed);root.style.setProperty('--frame-orange',p.glowOrange);root.style.setProperty('--frame-core',p.glowCore)
  document.body.dataset.glow=p.borderGlow
@@ -354,7 +373,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.1.3</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','snow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still and pauses snow. Snow continues falling while enabled, independently of the chosen theme.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.1.4</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  setupDeveloperPanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
@@ -405,7 +424,7 @@ document.addEventListener('keydown',e=>{
 })
 let libraryFilter='all'
 function settings(){
- $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.</p><div class="row wrap"><button id="config">Open config folder ↗</button><button id="remove">Remove managed loader</button></div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
+ $('body').innerHTML='<div class="panel"><h3>Game installation</h3><p>Select the folder containing '+esc(g.exe.filter(x=>/\.exe$/i.test(x)).join(' or '))+'. You can use a non-Steam installation on any local drive.</p><div class="row"><input class="grow" id="folder" aria-label="Game folder" placeholder="D:&#92;Games&#92;'+esc(g.name)+'"><button id="browseDir">Browse…</button></div><div class="row wrap"><button class="primary" id="save">Save folder</button>'+(g.steam?'<button id="detectFolder">Detect with Steam</button>':'')+'<small>Applies to all profiles for this game</small></div></div><div class="panel"><h3>'+esc(loaderName(g))+'</h3><p>Configure individual mods in the Configs tab. Remove managed loader files before switching to a different game installation.</p><div class="row wrap"><button id="config">Open config folder ↗</button>'+(g.loader==='bepinex'?'<button id="remove">Remove / restore loader</button><button id="loaderBackups">Open loader backups ↗</button>':'<button id="remove">Remove managed loader</button>')+'</div></div><p>Profiles and cached ZIPs are in %LOCALAPPDATA%&#92;EmberMods. Only run mods from authors you trust.</p>'
  $('folder').value=library().folder
  $('browseDir').onclick=()=>run(async()=>{
   const result=await api('browseFolder',{folder:$('folder').value})
@@ -421,9 +440,11 @@ function settings(){
   library().folder=folder;library().manualFolder=true;await save();shell();note(folder?'Game folder saved':'Game folder cleared')
  })
  $('config').onclick=()=>run(()=>api('config'))
+ if($('loaderBackups'))$('loaderBackups').onclick=()=>run(()=>api('loaderBackups'))
  $('remove').onclick=()=>run(async()=>{
-  if(await ask('Remove loader files?','Remove matching EmberMods files from the game folder? Your profile and downloads will stay here.','Remove')&&await ready()){
-   await api('remove',{folder:library().folder});note('Managed loader removed')
+  const bep=g.loader==='bepinex'
+  if(await ask(bep?'Remove or restore the loader?':'Remove loader files?',bep?'Remove EmberMods’ loader and restore any original winhttp.dll and doorstop_config.ini backed up before switching? Your profiles, downloaded mods and other game files stay in place.':'Remove matching EmberMods loader files? Your profile and downloads will stay here.',bep?'Remove / restore':'Remove')&&await ready()){
+   await api('remove',{folder:library().folder});note(bep?'EmberMods loader removed; backed-up originals restored when available':'Managed loader removed')
   }
  })
 }

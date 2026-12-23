@@ -336,3 +336,12 @@ body[data-flame-layer=above] #chrome::before,body[data-flame-layer=above] #chrom
 #profileChoices button:enabled:is(:hover,:focus-visible){background:var(--raised)}
 #profileChoices svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #profileChoices [data-profile-action=delete]{color:#ff7781;border-top:1px solid var(--line);margin-top:4px}
+
+/* Decorative snowfall never intercepts controls or scrollbars. Negative delays
+   keep particles distributed through the viewport from the moment it starts. */
+#snowfall{position:fixed;inset:0;z-index:80;overflow:hidden;pointer-events:none;contain:strict}
+#snowfall i{position:absolute;top:-8px;width:var(--flake-size);height:var(--flake-size);border-radius:50%;background:#fff;opacity:var(--snow-opacity);pointer-events:none;animation:emberSnow var(--snow-time) linear var(--snow-delay) infinite;will-change:transform}
+@keyframes emberSnow{from{transform:translate3d(0,-12px,0)}to{transform:translate3d(var(--snow-drift),calc(100vh + 24px),0)}}
+body.snowSleeping #snowfall i{animation-play-state:paused}
+body.still #snowfall i{transform:translate3d(0,var(--snow-rest),0)}
+@media(prefers-reduced-motion:reduce){#snowfall i{transform:translate3d(0,var(--snow-rest),0)}}

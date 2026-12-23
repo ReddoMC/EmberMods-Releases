@@ -9,7 +9,7 @@ w.Audio=class {constructor(path){assert.equal(path,'/sound.mp3')}play(){played++
 function konami(target){for(const key of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'])target.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}))}
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
 w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
-let downloads=0,launches=0,failLaunch=false,catalogActive=0,catalogPeak=0,measureCatalog=false
+let downloads=0,launches=0,failLaunch=false,loaderConflict=false,replacedLoader=false,catalogActive=0,catalogPeak=0,measureCatalog=false
 const windowMessages=[]
 w.ipc={postMessage:message=>windowMessages.push(message)}
 let written,exported,saved,imported,pendingRequest
@@ -19,7 +19,13 @@ const item={history:true,key:'Reddo-Mod',name:'Mod',description:'Example',owner:
 const catalog=[item]
 w.fetch=async(_,args)=>{
  const m=JSON.parse(args.body)
- if(m.op==='launch'){launches++;if(failLaunch)throw Error('Simulated launch failure')}
+ if(m.op==='launch'){
+  launches++;if(failLaunch)throw Error('Simulated launch failure')
+  if(loaderConflict){
+   if(!m.replaceLoaderToken)return {ok:true,json:async()=>({loaderConflict:true,token:'unchanged-files-token',message:'Existing loader needs migration'})}
+   assert.equal(m.replaceLoaderToken,'unchanged-files-token');replacedLoader=true;loaderConflict=false
+  }
+ }
  if(measureCatalog&&m.op==='index')return {ok:true,json:async()=>['1','2','3','4']}
  if(measureCatalog&&m.op==='chunk'){
   catalogPeak=Math.max(catalogPeak,++catalogActive)
@@ -228,12 +234,25 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('#disableDeveloper');assert($('#developerPanel').hidden);assert.equal($('#developerToken').value,'')
  await click('#optionsCancel');await click('#settings')
  assert($('#developerPanel').hidden)
- const flames={red:['#ff214a','#ff5827','#ffba51','#fff5ce'],violet:['#7950ff','#b36bff','#eb9bff','#fff0ff'],blue:['#247bff','#2bbfff','#70e9ff','#e8fbff'],green:['#1ea477','#38dc9b','#b7f36b','#f0ffda'],orange:['#e64a1f','#ff8b38','#ffd276','#fff3d4']}
+ const flames={red:['#ff214a','#ff5827','#ffba51','#fff5ce'],violet:['#7950ff','#b36bff','#eb9bff','#fff0ff'],blue:['#247bff','#2bbfff','#70e9ff','#e8fbff'],green:['#1ea477','#38dc9b','#b7f36b','#f0ffda'],orange:['#e64a1f','#ff8b38','#ffd276','#fff3d4'],christmas:['#ef364f','#26bb77','#efce76','#fff9ee']}
  for(const [id,colors] of Object.entries(flames)){
   await click('[data-palette="'+id+'"]')
   for(const [i,key] of ['glowRed','glowOrange','glowGold','glowCore'].entries())assert.equal($('#color-'+key).value,colors[i])
  }
+ assert.equal($('#color-canvas').value,'#081510')
+ assert.equal($('#color-primary').value,'#e74858')
+ assert.equal($('#snowfall'),null)
+ $('#pref-snow').value='on';$('#pref-snow').dispatchEvent(new w.Event('change'))
+ assert.equal(w.document.querySelectorAll('#snowfall i').length,48)
+ assert.equal($('#snowfall').getAttribute('aria-hidden'),'true')
+ await click('#optionsCancel');assert.equal($('#snowfall'),null)
+ await click('#settings');$('#pref-snow').value='on';$('#pref-snow').dispatchEvent(new w.Event('change'));await click('#optionsSave')
+ assert.equal(saved.preferences.snow,'on')
+ await click('#settings');$('#pref-snow').value='off';$('#pref-snow').dispatchEvent(new w.Event('change'));assert.equal($('#snowfall'),null)
+ await click('#optionsCancel');assert.equal(w.document.querySelectorAll('#snowfall i').length,48)
+ await click('#settings');$('#pref-snow').value='off';$('#pref-snow').dispatchEvent(new w.Event('change'))
  await click('[data-palette="blue"]');await click('#optionsSave')
+ assert.equal(saved.preferences.snow,'off');assert.equal($('#snowfall'),null)
  assert.equal(saved.preferences.accent,'blue')
  await click('#settings')
  $('#color-primary').value='#ac3377'
@@ -291,6 +310,14 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(windowMessages.filter(m=>m==='min').length,1)
  assert($('#status').textContent.includes('Simulated launch failure'))
  failLaunch=false
+ loaderConflict=true
+ const minimizedBeforeMigration=windowMessages.filter(m=>m==='min').length
+ await click('#launch');assert.equal($('#modalTitle').textContent,'Switch the existing loader?')
+ assert($('#modalText').textContent.includes('back up winhttp.dll'))
+ $('#modal').returnValue='cancel';$('#modal').close();await wait()
+ assert.equal(replacedLoader,false);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration)
+ await click('#launch');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal(replacedLoader,true);assert.equal(windowMessages.filter(m=>m==='min').length,minimizedBeforeMigration+1)
  await click('nav button:first-child')
  measureCatalog=true
  await click('#refresh')
