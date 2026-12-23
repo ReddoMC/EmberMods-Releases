@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod catalog;
+mod custom_mods;
 mod bootstrap;
 #[cfg(test)]
 mod compatibility;
@@ -116,6 +117,12 @@ fn save(path: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 fn extract(data: Vec<u8>, dir: &Path, key: &str, loader: bool) -> Result<()> {
+    extract_mode(data,dir,key,loader,false)
+}
+fn extract_imported(data: Vec<u8>,dir: &Path,key: &str) -> Result<()> {
+    extract_mode(data,dir,key,false,true)
+}
+fn extract_mode(data: Vec<u8>, dir: &Path, key: &str, loader: bool, imported: bool) -> Result<()> {
     let mut zip = zip::ZipArchive::new(Cursor::new(data))?;
     let mut total = 0u64;
     for i in 0..zip.len() {
@@ -130,7 +137,7 @@ fn extract(data: Vec<u8>, dir: &Path, key: &str, loader: bool) -> Result<()> {
         let raw = f.name().replace('\\', "/");
         let parts: Vec<_> = raw.split('/').collect();
         ensure!(
-            parts.iter().all(|x| valid(x)),
+            parts.iter().all(|x| if imported {custom_mods::valid_component(x)} else {valid(x)}),
             "Unsupported archive path {raw}"
         );
         let file = *parts.last().unwrap();
@@ -250,6 +257,10 @@ fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<P
                 (other.is_object() && other["off"] != true) || (ids.contains(&key) && replacement.is_object() && replacement["off"] != true),
                 "Enable or download {owner}-{name} first"
             );
+        }
+        if m["imported"]==true {
+            custom_mods::stage_package(&json!({"loader":"bepinex"}),key,fs::read(cache.join(format!("{full}.zip")))?,&stage)?;
+            continue;
         }
         extract(
             fs::read(cache.join(format!("{full}.zip")))
@@ -537,6 +548,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     if op == "download" {
         let full = s(&input["full"]);
         let (a, b, c) = package(full)?;
+        ensure!(a!="Imported","This local mod is missing. Import its original files again.");
         let path = cache.join(format!("{full}.zip"));
         if !path.exists() {
             let temp = cache.join(format!(
@@ -615,6 +627,8 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
         activity::enabled(input["state"]["preferences"]["tracking"] != "off");
         return Ok(json!(true));
     }
+    if op == "previewCustomMods" {return custom_mods::preview(root,g,s(&input["source"]));}
+    if op == "commitCustomMods" {return custom_mods::commit(root,g,&input);}
     if op == "profileAction" { return profile_actions::manage(root,g,&input); }
     if op == "importPlan" { return profiles::plan(root, g, &input); }
     if op == "commitImport" {
@@ -927,7 +941,15 @@ fn start() -> Result<()> {
         .build(&events)?;
     let mut context = wry::WebContext::new(Some(webdata));
     let app_proxy=proxy.clone();
+    let drop_proxy=proxy.clone();
     let mut builder = wry::WebViewBuilder::new_with_web_context(&mut context)
+        .with_drag_drop_handler(move |event| {
+            if let wry::DragDropEvent::Drop{paths,..}=event {
+                custom_mods::dropped(paths);
+                let _=drop_proxy.send_event("custom-drop".into());
+            }
+            true
+        })
         .with_background_color((9, 9, 11, 255))
         .with_url(url.clone())
         .with_ipc_handler(move |message| {
@@ -969,6 +991,7 @@ fn start() -> Result<()> {
         if let Event::UserEvent(ref action) = event {
             use tao::window::ResizeDirection::*;
             match action.as_str() {
+                "custom-drop" => {let _=view.evaluate_script("window.dispatchEvent(new CustomEvent('ember-mod-drop'))");},
                 "effects-state" => (),
                 "show" => { window.set_visible(true); window.set_minimized(false); },
                 "min" => window.set_minimized(true),

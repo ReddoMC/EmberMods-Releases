@@ -268,6 +268,9 @@ function shell(){
  button.id='updateAll';button.className='updateAction'
  button.onclick=()=>run(()=>install(pendingUpdates(),undefined,false))
  $('refresh').after(button)
+ const add=document.createElement('button');add.id='addCustomMods';add.textContent='Add custom mods';add.onclick=()=>run(()=>importCustomMods());button.after(add)
+ const folder=document.createElement('button');folder.id='addCustomFolder';folder.textContent='Add mod folder';folder.onclick=()=>run(()=>importCustomMods('folder'));add.after(folder)
+ const hint=document.createElement('div');hint.className='customDropHint';hint.textContent='Drop mod ZIPs, files or folders here. For a mod with several files, import its whole folder or ZIP together.';$('list').before(hint)
  }
  $('query').oninput=e=>{filter=e.target.value;limit=+prefs().pageSize;render()}
  $('sort').onchange=e=>{sort=e.target.value;render()}
@@ -341,8 +344,8 @@ function render(force=false){
  $('list').innerHTML=items.slice(0,limit).map(x=>{
  const m=mods()[x.key],latest=x.versions[0]?.[0]
  const url='<button class="modTitle">'+esc(x.name)+'</button>'
- return '<article class="'+authorStyle(x)+(m?.off?' modDisabled':'')+'" data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+(m?.off?'<span class="disabledTag">Disabled</span>':'')+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+countIcon(x.downloads)+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':'<span class="modVersion">v'+esc(latest||m?.version||'')+'</span>')+(m&&newer(latest,m.version)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">Download</button>':'')+'</article>'
- }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download packages from Browse to add them here.</p>':'')
+ return '<article class="'+authorStyle(x)+(m?.off?' modDisabled':'')+'" data-key="'+esc(x.key)+'"><img loading="lazy" alt="" src="'+esc(x.icon)+'"><div class="grow">'+url+(m?.imported?'<span class="importedTag">Imported</span>':'')+(m?.off?'<span class="disabledTag">Disabled</span>':'')+' <small>by '+esc(x.owner)+'</small><p>'+esc(x.description)+'</p><small>'+(m?.imported?'Local file':countIcon(x.downloads))+(m?' · v'+esc(m.version)+(m.off?' · Disabled':' · In profile'):'')+'</small></div>'+(mine?'<button data-op="toggle">'+(m.off?'Enable':'Disable')+'</button><button data-op="delete">Remove</button>':'<span class="modVersion">v'+esc(latest||m?.version||'')+'</span>')+(m&&newer(latest,m.version)?'<button class="updateAction" data-op="get">Update</button>':!mine&&m?'<button class="installedButton" disabled>&#10003; Installed</button>':!mine?'<button class="primary" data-op="get">Download</button>':'')+'</article>'
+ }).join('')+(items.length>limit?'<button data-op="more">Show more</button>':'')+(mine&&!items.length?'<p class="center">No matching mods. Download from Browse or drop a custom mod here.</p>':'')
 }
 async function action(b){
  const op=b.dataset.op;if(op==='more'){limit+=+prefs().pageSize;render();return}

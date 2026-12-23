@@ -1,3 +1,27 @@
+async function importCustomMods(source='files'){
+ if(!g||tab!=='My mods')throw Error('Open a game’s My mods tab before dropping files.')
+ const game=g.id,target=profile(),expected=JSON.parse(JSON.stringify(mods()))
+ note('Reading custom mod files…',true)
+ const preview=await api('previewCustomMods',{source})
+ note('')
+ if(!preview)return
+ if(g.id!==game||profile()!==target)throw Error('The active profile changed. Choose the files again.')
+ openSheet('Import custom mods',g.name+' / '+target,
+  '<p>These files will be added to this profile and loaded on your next modded launch. Keep multi-file mods together in one folder or ZIP. The selected game’s '+esc(loaderName(g))+' loader and any dependencies must already be installed.</p><div class="importPackages">'+preview.mods.map(m=>'<article class="importPackage"><img alt="" src="'+esc(m.icon)+'"><div class="grow"><strong>'+esc(m.name)+'</strong> <span class="importedTag">Imported</span><small>'+esc(m.owner)+' · '+esc(m.version)+' · '+bytesLabel(m.size)+'</small><p>'+esc(m.description)+'</p>'+(m.deps.length?'<small>Required: '+esc(m.deps.join(', '))+'</small>':'')+(mods()[m.key]?'<small>Already in this profile; its enabled state will be kept.</small>':'')+'</div></article>').join('')+'</div>',
+  '<button id="commitCustomMods" class="primary">Add to profile</button>')
+ $('commitCustomMods').onclick=submitSheet(async()=>{
+  const result=await api('commitCustomMods',{token:preview.token,expectedMods:expected,profile:target})
+  state=result.state;sheet.close();shell();note('Imported mods added to '+target+' · Changes apply on next modded launch')
+ })
+}
+window.addEventListener('ember-mod-drop',()=>{
+ if(busy||sheet.open){note('Finish the current action, then drop the mod files again.');return}
+ if(!g||tab!=='My mods'||!$('addCustomMods')){note('Open a game’s My mods tab, then drop the mod files there.');return}
+ run(()=>importCustomMods('drop'))
+})
+// Native WebView drag-and-drop provides trusted local paths; never navigate to dropped files.
+window.addEventListener('dragover',e=>e.preventDefault())
+window.addEventListener('drop',e=>e.preventDefault())
 const sheet=$('sheet')
 function openSheet(title,subtitle,content,actions=''){
  sheet.innerHTML='<div class="sheetHead"><div class="grow"><b class="tag">'+esc(subtitle)+'</b><h2>'+esc(title)+'</h2></div><button id="dismiss" aria-label="Close">✕</button></div><div class="sheetBody">'+content+'</div><div id="sheetStatus" role="status"></div><div class="sheetFoot">'+actions+'</div>'
@@ -19,6 +43,7 @@ function fileSelection(){
 }
 function selectedFiles(){return [...document.querySelectorAll('.cfgCheck:checked')].map(c=>c.value)}
 async function exportProfile(){
+ if(Object.values(mods()).some(m=>m.imported))throw Error('This profile contains local mods. Export a copy without them and share the original mod files separately.')
  const files=await api('configs')
  openSheet('Share '+profile(),g.name+' / Export',
  '<div class="formats"><button data-format="emberpack" class="selected"><strong>Ember Mods</strong><small>Local .emberpack</small></button><button data-format="r2z"><strong>r2modman</strong><small>Local .r2z file</small></button><button data-format="code"><strong>Profile code</strong><small>Via Thunderstore</small></button></div><p id="method"></p><div class="statline">'+Object.keys(mods()).length+' packages · Exact versions and enabled states</div>'+chooseFiles(files),
@@ -501,10 +526,15 @@ function settings(){
 }
 const dateLabel=v=>v&&!isNaN(Date.parse(v))?new Date(v).toLocaleDateString():'—'
 const bytesLabel=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'
-function authorStyle(x){return /^Reddo$/i.test(x.owner)?'reddoGlow':''}
+function authorStyle(x){return !x.imported&&/^Reddo$/i.test(x.owner)?'reddoGlow':''}
 async function details(key,requested){
  const found=records.find(x=>x.key===key),installed=mods()[key],x=found||installed
  if(!x)return
+ if(installed?.imported){
+  openSheet(installed.name,'Imported / '+installed.owner,
+   '<div class="row overview"><img alt="" src="'+esc(installed.icon)+'"><div><span class="importedTag">Imported</span><p>'+esc(installed.description)+'</p><small>Version '+esc(installed.version)+(installed.off?' · Disabled':' · Enabled')+'</small></div></div><p>This mod was added from local files. It does not receive catalog updates. Its matching loader and dependencies must be installed separately.</p><h3>Declared dependencies</h3><p>'+esc(installed.deps.length?installed.deps.join(', '):'No Thunderstore dependencies declared. Check the mod author’s installation instructions.')+'</p>')
+  return
+ }
  let versions=found?.versions||[[installed.version,installed.deps,installed.size,installed.updated,installed.downloads,installed.description]]
  if(found?.history){
  try{versions=await historyFor(found)}catch{note('Older versions unavailable. Showing the latest release.')}
