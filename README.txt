@@ -1,3 +1,10 @@
+EmberMods v1.2.1
+
+- Add Settings > BepInEx > Custom loader for complete local loader folders or ZIPs.
+- Use the selected pack and its configured preloader in every profile for that game, without catalog loader overrides.
+- Preserve profile mods, config files, additional Doorstop settings and existing loader backup/restore behavior.
+- Keep Ember Detect, category dependencies and mod downloads aware of custom loader selections.
+
 EmberMods v1.2.0
 Ember Detect
 Open My mods → Ember Detect to check enabled dependencies, loaders, missing or unreadable archives, shared DLL names and recent errors. Install missing packages or enable dependencies from the results. Guided troubleshooting uses a separate test profile and asks you to reproduce the issue between rounds. Shared DLLs and logged errors are clues, not proof.

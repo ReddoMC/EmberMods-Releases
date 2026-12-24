@@ -95,7 +95,7 @@ dialog select{width:190px}
 <button id="library"><svg viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Home</button>
 <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7H7M12 7H21M3 17H13M18 17H21"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Settings</button>
 <div class="grow" id="drag"></div>
-<button id="available" hidden></button><small>v1.2.0</small><div class="controls">
+<button id="available" hidden></button><small>v1.2.1</small><div class="controls">
 <button title="Minimize" data-win="min"><svg viewBox="0 0 24 24"><path d="M4 12H20"/></svg></button>
 <button title="Maximize or restore" data-win="max"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg></button>
 <button title="Close EmberMods" data-win="close"><svg viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
@@ -174,6 +174,7 @@ $('library').onclick=()=>run(home)
 let loaders=new Set(),bepPacks=[]
 function dependencyKey(key){return g.loaderAliases?.[key]||key}
 function packs(){return records.filter(x=>loaders.has(x.key))}
+function usingCustomLoader(){return g?.loader==='bepinex'&&!!library()?.customLoader?.id}
 function activePack(){return Object.keys(mods()).find(key=>loaders.has(key)&&!mods()[key].off)}
 function resetAppScroll(){
  const viewport=$('appViewport');viewport.focus({preventScroll:true})
@@ -302,6 +303,8 @@ function shell(){
 function runtime(){
  if(!$('runtime'))return
  if(g.loader==='none'){$('runtime').textContent='This game loads mods directly.';return}
+ if(usingCustomLoader()){$('packs').disabled=true;$('setup').disabled=true;$('runtime').textContent='Custom loader: '+library().customLoader.name+' · Check profile before playing';return}
+ $('packs').disabled=false
  const items=packs(),selected=$('packs').value||activePack()||g.defaultPack||(g.loader==='bepisloader'?'ResoniteModding-BepisLoader':'')
  $('packs').innerHTML=(items.length!==1?'<option value="">'+(items.length?'Choose a pack':'No pack loaded')+'</option>':'')+items.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.key)+'</option>').join('')
  if(items.some(x=>x.key===selected))$('packs').value=selected
@@ -391,7 +394,7 @@ async function action(b){
 async function install(key,version,setup){
  const list=mods(),batch=Array.isArray(key)
  if(batch&&!key.length)return false
- if(catalogLoading&&!activePack()&&g.loader!=='none'&&!setup)throw Error('Wait for the catalog to finish loading so EmberMods can select the right loader.')
+ if(catalogLoading&&!activePack()&&!usingCustomLoader()&&g.loader!=='none'&&!setup)throw Error('Wait for the catalog to finish loading so EmberMods can select the right loader.')
  const map=new Map(records.map(x=>[x.key,x])),plan=new Map()
  async function add(k,version){
  if(plan.has(k))return
@@ -407,13 +410,14 @@ async function install(key,version,setup){
  }
  for(const d of v[1]){
  const i=d.lastIndexOf('-'),name=dependencyKey(d.slice(0,i))
+ if(usingCustomLoader()&&loaders.has(name))continue
  if(batch&&list[name]?.off)throw Error('Enable '+name+' before updating '+k+'.')
  if(!list[name]||list[name].off)await add(name,loaders.has(name)?undefined:d.slice(i+1))
  }}
  if(batch){for(const k of key)await add(k)}else await add(key,version)
  if([...plan.values()].some(m=>!m.off)){
  if(g.loader==='bepisloader'&&(!list['ResoniteModding-BepisLoader']||list['ResoniteModding-BepisLoader'].off)&&map.has('ResoniteModding-BepisLoader'))await add('ResoniteModding-BepisLoader')
- if(!activePack()&&![...plan.keys()].some(k=>loaders.has(k))){
+ if(!usingCustomLoader()&&!activePack()&&![...plan.keys()].some(k=>loaders.has(k))){
  const pack=g.defaultPack||(packs().length===1?packs()[0].key:null)
  if(pack)await add(pack)
  else if(packs().length>1)throw Error('Select a compatible loader in Set up loader before installing mods.')

@@ -2,6 +2,7 @@
 mod catalog;
 mod detect;
 mod custom_mods;
+mod custom_loader;
 mod window_effects;
 mod bootstrap;
 #[cfg(test)]
@@ -217,6 +218,9 @@ fn prepare(profile: &Path, cache: &Path, mods: &V) -> Result<PathBuf> {
     prepare_game(profile, cache, mods, &V::Null)
 }
 fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<PathBuf> {
+    prepare_game_with_loader(profile,cache,mods,aliases,None)
+}
+fn prepare_game_with_loader(profile:&Path,cache:&Path,mods:&V,aliases:&V,custom:Option<&Path>)->Result<PathBuf>{
     let ids = loader_ids();
     let count = mods
         .as_object()
@@ -225,11 +229,11 @@ fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<P
         .filter(|(k, m)| m["off"] != true && ids.contains(&k.as_str()))
         .count();
     ensure!(
-        count > 0,
+        custom.is_some() || count > 0,
         "No enabled BepInEx pack. Choose Set up loader or enable the pack in My mods."
     );
     ensure!(
-        count == 1,
+        custom.is_some() || count == 1,
         "Multiple loaders enabled. Keep only the pack required by your game."
     );
     let stage = profile.join("staging");
@@ -242,8 +246,9 @@ fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<P
         fs::remove_dir_all(&stage)?
     }
     fs::create_dir_all(&stage)?;
+    if let Some(loader)=custom{custom_loader::apply(loader,&stage)?;}
     for (key, m) in mods.as_object().context("Missing mods")? {
-        if m["off"] == true {
+        if m["off"] == true || custom.is_some() && ids.contains(&key.as_str()) {
             continue;
         }
         let full = s(&m["full"]);
@@ -253,6 +258,7 @@ fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<P
             let (owner, name, _) = package(s(dep))?;
             let requested = format!("{owner}-{name}");
             let key = aliases[&requested].as_str().unwrap_or(&requested);
+            if custom.is_some()&&ids.contains(&key){continue;}
             let other = &mods[&requested];
             let replacement = &mods[key];
             ensure!(
@@ -273,6 +279,7 @@ fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<P
         )
         .with_context(|| format!("Cannot install {full}"))?;
     }
+    if custom.is_some(){custom_loader::info(&stage)?.context("Missing custom loader target")?;}else{
     ensure!(
         (stage.join(MONO).is_file()
             || (stage.join(OLD_IL).is_file()
@@ -285,11 +292,14 @@ fn prepare_game(profile: &Path, cache: &Path, mods: &V, aliases: &V) -> Result<P
             && stage.join("winhttp.dll").is_file(),
         "Install the supported Windows BepInEx pack for this game first"
     );
+    }
     merge(
         &active.join("BepInEx/config"),
         &stage.join("BepInEx/config"),
     )?;
-    if stage.join(IL).is_file() || stage.join(OLD_IL).is_file() {
+    let same_loader=custom_loader::snapshot_id(&active)==custom_loader::snapshot_id(&stage);
+    let stage_il=custom_loader::info(&stage)?.map(|m|m["il2cpp"]==true).unwrap_or_else(||stage.join(IL).is_file()||stage.join(OLD_IL).is_file());
+    if same_loader&&stage_il {
         for sub in ["BepInEx/unhollowed", "BepInEx/interop", "BepInEx/unity-libs", "BepInEx/cache"] {
             merge(&active.join(sub), &stage.join(sub))?
         }
@@ -324,9 +334,10 @@ fn steam_folder(g: &V) -> Option<PathBuf> {
 fn detected_folder(g: &V) -> Option<PathBuf> {steam_folder(g).or_else(||epic::detect(g))}
 const OLD_IL: &str = "BepInEx/core/BepInEx.IL2CPP.dll";
 const BACKEND: &str = "[UnityDoorstop]\r\nenabled=false\r\n; EmberMods managed\r\n[MonoBackend]\r\nruntimeLib=mono\\MonoBleedingEdge\\EmbedRuntime\\mono-2.0-sgen.dll\r\nconfigDir=mono\\MonoBleedingEdge\\etc\r\ncorlibDir=mono\\Managed\r\n";
-fn managed_cfg(active: &Path) -> Result<&'static str> {
+fn managed_cfg(active: &Path) -> Result<String> {
+    if custom_loader::info(active)?.is_some(){return custom_loader::managed_ini(active)}
     let door = Doorstop::read(active)?;
-    Ok(if active.join(OLD_IL).is_file() { BACKEND } else { door.cfg() })
+    Ok(if active.join(OLD_IL).is_file() { BACKEND } else { door.cfg() }.into())
 }
 const IL: &str = "BepInEx/core/BepInEx.Unity.IL2CPP.dll";
 const MONO: &str = "BepInEx/core/BepInEx.Preloader.dll";
@@ -378,12 +389,15 @@ impl Doorstop {
 const LEGACY: &str = "[UnityDoorstop]\r\nenabled=false\r\n; EmberMods managed\r\n";
 
 fn launch_args(active: &Path, il2cpp: bool, door: Doorstop) -> Vec<std::ffi::OsString> {
+    launch_args_target(active,il2cpp,door,None)
+}
+fn launch_args_target(active:&Path,il2cpp:bool,door:Doorstop,target:Option<&str>)->Vec<std::ffi::OsString>{
     let mut args = vec![
         door.enable().into(),
         "true".into(),
         door.target().into(),
         active
-            .join(if !il2cpp { MONO } else if door == Doorstop::Legacy { OLD_IL } else { IL }.replace("/", "\\"))
+            .join(target.unwrap_or(if !il2cpp { MONO } else if door == Doorstop::Legacy { OLD_IL } else { IL }).replace("/", "\\"))
             .into_os_string(),
     ];
     if il2cpp && door == Doorstop::Current {
@@ -636,6 +650,8 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
     if op == "migrationScan" {return detect::discover(games,input["pick"]==true);}
     if op == "migrationPreview" {return detect::preview(g,&input);}
     if op == "inspectMods" {return detect::inspect(&cache,&input["mods"]);}
+    if op == "validateCustomLoader" {return custom_loader::check(root,id);}
+    if op == "customLoader" {return custom_loader::manage(root,g,&input);}
     if op == "profileAction" { return profile_actions::manage(root,g,&input); }
     if op == "importPlan" { return profiles::plan(root, g, &input); }
     if op == "commitImport" {
@@ -793,13 +809,15 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
             };
             let result = (|| -> Result<V> {
                 ensure!(g["loader"] == "bepinex", "Unsupported loader");
-                let active = prepare_game(&profile, &cache, &input["mods"], &g["loaderAliases"])?;
+                let selected=custom_loader::selected(root,id)?;
+                let active = prepare_game_with_loader(&profile, &cache, &input["mods"], &g["loaderAliases"],selected.as_deref())?;
                 if let Some(log) = &session {
                     log.info("Profile prepared. Checking BepInEx and Doorstop.");
                 }
-                let legacy_il = active.join(OLD_IL).is_file();
-                let il2cpp = legacy_il || active.join(IL).is_file();
+                let custom=custom_loader::info(&active)?;
                 let door = Doorstop::read(&active)?;
+                let il2cpp = custom.as_ref().map(|m|m["il2cpp"]==true).unwrap_or_else(||active.join(OLD_IL).is_file()||active.join(IL).is_file());
+                let legacy_il=custom.as_ref().map(|m|m["il2cpp"]==true&&m["legacy"]==true).unwrap_or_else(||active.join(OLD_IL).is_file());
                 ensure!(
                     !il2cpp || (legacy_il == (door == Doorstop::Legacy)),
                     "The IL2CPP pack and Doorstop runtime do not match."
@@ -839,7 +857,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     log.info("No matching Steam installation. Starting the game executable.");
                 }
                 if epic::for_folder(g,dir).is_some(){log.info("Epic Games installation detected. Applying this game's launch options.");}
-                cmd.args(&user_options).args(launch_args(&active, il2cpp, door));
+                cmd.args(&user_options).args(launch_args_target(&active,il2cpp,door,custom.as_ref().and_then(|m|m["target"].as_str())));
                 log.start(&profile, &mut cmd)?;
                 activity::launched(id, g, dir);
                 Ok(json!({"launched":true,"loaderBackedUp":backed_up}))
@@ -926,7 +944,7 @@ fn start() -> Result<()> {
     let server = tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?;
     let origin = format!("http://{}", server.server_addr());
     if env::args().any(|a| a == "--no-browser") {
-        println!("EmberMods 1.2.0 {origin}");
+        println!("EmberMods 1.2.1 {origin}");
         return serve(server, origin, root);
     }
     let audio_test = env::args().any(|a| a == "--audio-test");

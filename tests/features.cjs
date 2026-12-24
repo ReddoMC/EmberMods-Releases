@@ -13,6 +13,7 @@ let gameTokens=[],closeCalls=0,plainLaunches=0,deferLaunch=false,finishLaunch,cl
 let downloads=0,launches=0,failLaunch=false,loaderConflict=false,replacedLoader=false,catalogActive=0,catalogPeak=0,measureCatalog=false
 const windowMessages=[]
 w.ipc={postMessage:message=>windowMessages.push(message)}
+let customLoaderActions=[]
 let written,exported,saved,imported,pendingRequest,customSource,customCommits=0,catalogMatch=false,verifiedFull=null,catalogDownloadFails=false
 const localMod={key:"Imported-test",full:"Imported-test-0.0.0",imported:true,name:"Local <mod>",owner:"Reddo",description:"Local <description>",icon:"/mark.svg",version:"Unknown",deps:[],size:123,downloads:0,updated:"",off:false}
 const importFixture={r2:true,profile:"Friends",mods:[{full:"Reddo-Mod-3.0.0",enabled:false},{full:"ReddoExtra-Second-2.1.0",enabled:true}],files:["example.cfg"]}
@@ -57,6 +58,14 @@ w.fetch=async(_,args)=>{
  if(m.op==='export')exported=m
  if(m.op==='download'){if(catalogDownloadFails)throw Error('Offline');downloads++}
  if(m.op==='save')saved=m.state
+ if(m.op==='customLoader'){
+  customLoaderActions.push(m.action);assert.deepEqual(m.expected,saved[m.id].customLoader||null)
+  const state=structuredClone(saved)
+  if(m.action==='clear')delete state[m.id].customLoader
+  else state[m.id].customLoader={id:'a'.repeat(64),name:m.action==='folder'?'Subnautica custom loader':'custom-loader.zip',target:'BepInEx/core/Custom.Preloader.dll',il2cpp:false}
+  saved=state;return {ok:true,json:async()=>({state})}
+ }
+ if(m.op==='validateCustomLoader')return {ok:true,json:async()=>({target:'BepInEx/core/Custom.Preloader.dll'})}
  if(m.op==='profileAction'){
   const state=structuredClone(saved),game=state[m.id]
   assert.equal(m.profile,game.current)
@@ -288,6 +297,15 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal(saved[0].launchOptions,'-EpicPortal --name "A B"')
  $('#launchOptions').value='';await click('#saveLaunchOptions');assert.equal(saved[0].launchOptions,'')
  await click('#resetLaunchOptions');assert.equal(saved[0].launchOptions,undefined);assert.equal($('#launchOptions').value,'-EpicPortal')
+ assert($('#chooseCustomLoaderFolder'));assert($('#chooseCustomLoaderZip'));assert($('#clearCustomLoader').disabled)
+ await click('#chooseCustomLoaderFolder');assert($('#modalText').textContent.includes('complete extracted loader folder'))
+ $('#modal').returnValue='cancel';$('#modal').close();await wait();assert.equal(customLoaderActions.length,0)
+ await click('#chooseCustomLoaderZip');$('#modal').returnValue='ok';$('#modal').close();await wait()
+ assert.equal(customLoaderActions.at(-1),'zip');assert($('#customLoaderStatus').textContent.includes('custom-loader.zip'));assert(!$('#clearCustomLoader').disabled)
+ await click('#chooseCustomLoaderFolder');$('#modal').returnValue='ok';$('#modal').close();await wait();assert.equal(customLoaderActions.at(-1),'folder')
+ await click('nav button:first-child');assert($('#runtime').textContent.includes('Subnautica custom loader'));assert($('#packs').disabled);assert($('#setup').disabled)
+ await click('nav button:nth-child(5)');await click('#clearCustomLoader');assert.equal(customLoaderActions.at(-1),'clear');assert.equal(saved[0].customLoader,undefined);assert($('#customLoaderStatus').textContent.includes('catalog'))
+ console.log('Custom loader settings passed: explanation/cancel, folder and ZIP selection, game-wide status and catalog reset')
  await click('#settings')
  await click('[data-pref="systemSettings"]');await click('#checkUpdate');assert.equal($('#available').hidden,false);assert($('#downloads'));assert($('#systemSettings').textContent.includes('Made by Reddo (AI-Assisted)'));await click('[data-pref="appearance"]')
  assert($('#developerPanel').hidden)
