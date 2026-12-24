@@ -1,4 +1,4 @@
-EmberMods v1.2.0 prerelease
+EmberMods v1.2.0
 Ember Detect
 Open My mods → Ember Detect to check enabled dependencies, loaders, missing or unreadable archives, shared DLL names and recent errors. Install missing packages or enable dependencies from the results. Guided troubleshooting uses a separate test profile and asks you to reproduce the issue between rounds. Shared DLLs and logged errors are clues, not proof.
 
@@ -12,7 +12,7 @@ Version browser
 Click an Update button or the ⇄ icon to compare available releases, read version-specific details and install a different version. The newest release has a green badge. Local-only imports show their installed details.
 
 #Testing notes
-Use a disposable game save for troubleshooting. A test profile isolates mod settings, but games may share saves across profiles. Test results are most useful for one reproducible failure. This is a draft prerelease for feedback.
+Use a disposable game save for troubleshooting. A test profile isolates mod settings, but games may share saves across profiles. Test results are most useful for one reproducible failure.
 
 EmberMods v1.1.9
 

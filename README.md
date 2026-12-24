@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the stable v1.1.9 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.1.9/EmberMods-Setup-1.1.9-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the stable v1.2.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.2.0/EmberMods-Setup-1.2.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -151,7 +151,7 @@ gradient each frame; pointer updates are localized and capped at about 30 Hz.
 
 ## Releases and trust
 
-v1.1.9 includes a signed `update.json` for the published Windows installer and
+v1.2.0 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
@@ -184,7 +184,7 @@ Play modded and Play standard show a spinner with Launching while preparing and 
 Stop Game asks the matching game window to close normally and shows Stopping until Windows confirms it exited. If the game keeps an exit/save prompt open, the controls explain that it is still running. No forced process termination is used. Process detection uses the selected or detected installation folder; choose the game folder in Settings if the launcher cannot locate it. Standard play is not counted as modded playtime.
 
 
-# v1.2.0 draft prerelease
+# v1.2.0
 
 ## Ember Detect
 Open **My mods → Ember Detect** to check enabled dependencies, loaders, missing or unreadable archives, shared DLL names and recent errors. Install missing packages or enable dependencies from the results. Guided troubleshooting uses a separate test profile and asks you to reproduce the issue between rounds. Shared DLLs and logged errors are clues, not proof.
@@ -198,5 +198,5 @@ Choose **My mods → Categories** to organize mods, filter the list and enable o
 ## Version browser
 Click an Update button or the ⇄ icon to compare available releases, read version-specific details and install a different version. The newest release has a green badge. Local-only imports show their installed details.
 
-### Testing notes
-Use a disposable game save for troubleshooting. A test profile isolates mod settings, but games may share saves across profiles. Test results are most useful for one reproducible failure. This is a draft prerelease for feedback.
+### Troubleshooting notes
+Use a disposable game save for troubleshooting. A test profile isolates mod settings, but games may share saves across profiles. Test results are most useful for one reproducible failure.
