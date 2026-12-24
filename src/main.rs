@@ -815,6 +815,7 @@ fn api(root: &Path, games: &V, input: V) -> Result<V> {
                     log.info("Profile prepared. Checking BepInEx and Doorstop.");
                 }
                 let custom=custom_loader::info(&active)?;
+                if let (Some(info),Some(log))=(&custom,&session){log.info(&format!("Using custom BepInEx preloader: {}",s(&info["target"])));}
                 let door = Doorstop::read(&active)?;
                 let il2cpp = custom.as_ref().map(|m|m["il2cpp"]==true).unwrap_or_else(||active.join(OLD_IL).is_file()||active.join(IL).is_file());
                 let legacy_il=custom.as_ref().map(|m|m["il2cpp"]==true&&m["legacy"]==true).unwrap_or_else(||active.join(OLD_IL).is_file());

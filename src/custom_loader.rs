@@ -42,6 +42,7 @@ fn source_files(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
         let selected = if path
             .file_name()
             .is_some_and(|n| n.eq_ignore_ascii_case("BepInEx"))
+            && child(path, "winhttp.dll").is_none()
         {
             path.parent().context("Choose the loader pack folder")?
         } else {
@@ -540,6 +541,14 @@ mod tests {
         let files = source_files(&source)?;
         assert!(!files.contains_key("Subnautica.exe"));
         assert_eq!(files, source_files(&source.join("BepInEx"))?);
+        let named_root = root.join("two-packs");
+        fs::create_dir(&named_root)?;
+        let named = fixture(&named_root, target, true)?;
+        let chosen = named_root.join("BepInEx");
+        fs::rename(named, &chosen)?;
+        fixture(&named_root, target, true)?;
+        assert_eq!(source_files(&chosen)?, files);
+
         let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
         for (name, data) in &files {
             zip.start_file(
