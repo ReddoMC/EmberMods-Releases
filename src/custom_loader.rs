@@ -706,7 +706,10 @@ mod tests {
                 assert!(game.join(required[0]).is_file());
             } else {
                 assert_eq!(args[4], "--doorstop-clr-runtime-coreclr-path");
-                assert_eq!(args[5], active.join("dotnet/coreclr.dll").into_os_string());
+                assert_eq!(
+                    Path::new(&args[5]).canonicalize()?,
+                    active.join("dotnet/coreclr.dll").canonicalize()?
+                );
             }
             fs::remove_file(source.join(required[0]))?;
             assert!(source_files(&source).is_err());
