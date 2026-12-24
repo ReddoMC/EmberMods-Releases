@@ -34,7 +34,7 @@ pub fn valid_component(name: &str) -> bool {
 fn safe(path: &str) -> bool {
     path.len() < 1000 && path.split('/').count() <= 24 && path.split('/').all(valid_component)
 }
-fn read_entries(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
+pub(super) fn read_entries(path: &Path) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut files = BTreeMap::new();
     let mut total = 0;
     fn add(

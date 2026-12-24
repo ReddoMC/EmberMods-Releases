@@ -2,7 +2,7 @@
 
 A Windows desktop manager for Thunderstore mods. Browse games, download packages and their dependencies, edit configuration files, and share profiles with friends using Ember Mods or r2modman.
 
-**[Download the stable v1.2.0 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.2.0/EmberMods-Setup-1.2.0-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
+**[Download the stable v1.2.1 Windows installer](https://github.com/ReddoMC/EmberMods-Releases/releases/download/v1.2.1/EmberMods-Setup-1.2.1-x64.msi)** · [User guide](README.txt) · [Report an issue](https://github.com/ReddoMC/EmberMods-Releases/issues)
 
 ## Install
 
@@ -151,7 +151,7 @@ gradient each frame; pointer updates are localized and capped at about 30 Hz.
 
 ## Releases and trust
 
-v1.2.0 includes a signed `update.json` for the published Windows installer and
+v1.2.1 includes a signed `update.json` for the published Windows installer and
 supports the automatic updater in existing installations. The publisher identity
 is unchanged. Public signed manifests are kept in `release-manifests`; the
 manually dispatched Publish signed update workflow verifies each manifest against
@@ -200,3 +200,11 @@ Click an Update button or the ⇄ icon to compare available releases, read versi
 
 ### Troubleshooting notes
 Use a disposable game save for troubleshooting. A test profile isolates mod settings, but games may share saves across profiles. Test results are most useful for one reproducible failure.
+
+## Custom BepInEx loaders
+
+Open a BepInEx game's **Settings → BepInEx → Custom loader** and choose a complete extracted loader folder or ZIP. The pack must contain `winhttp.dll`, `doorstop_config.ini`, the preloader DLL and its runtime files. Selecting its BepInEx subfolder is also supported when the bootstrap files are in the parent folder. This option is useful for game-specific packs such as Subnautica loaders.
+
+EmberMods validates and stores a local copy, uses the target DLL named by the pack's Doorstop configuration, and preserves bundled loader files and additional Doorstop settings. The choice applies to every profile for that game and overrides catalog BepInEx packs, while ordinary mod dependencies remain required. Select the source again after updating its files. **Use catalog loader** returns to the profile's usual package selection.
+
+Existing bootstrap backup/restore behavior remains in place. Custom packs must match the game version, architecture and Mono/IL2CPP runtime. Standard launches keep Doorstop disabled. Ember Detect and mod downloads recognize the custom loader instead of demanding or installing a catalog replacement. Local loader selections are game settings and are not embedded in shared profile packs.

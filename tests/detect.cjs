@@ -30,7 +30,14 @@ module.exports=async function testDetect(JSDOM,html){
      await trialStep(library().detectTrial,true)
      if(!library().detectTrial.stuck)throw Error('Expected single candidate')
      if(JSON.stringify(original)!==JSON.stringify(library().profiles.Original))throw Error('Modified original')
-     return library().detectTrial.pool.join(',')
+     const result=library().detectTrial.pool.join(',')
+     library().current='Original';delete library().detectTrial;library().customLoader={id:'custom-loader'}
+     original['Team-B'].deps=['Team-Loader-1.0.0','Team-A-1.0.0'];delete original['Team-Loader']
+     if(requiredKeys(original['Team-B']).join(',')!=='Team-A')throw Error('Custom loader did not satisfy base pack dependency')
+     api=async(op,args)=>{if(op==='validateCustomLoader')return {};if(op==='inspectMods')return {missing:[],broken:[],dlls:{}};if(op==='logs')return {text:''};throw Error(op)}
+     await detectMods()
+     if(sheet.textContent.includes('Missing loader')||sheet.textContent.includes('Missing dependency'))throw Error('False custom loader finding')
+     return result
     }
   `)
   assert.equal(await w.exercise(),'Team-C')
