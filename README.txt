@@ -1,3 +1,19 @@
+EmberMods v1.2.0 prerelease
+Ember Detect
+Open My mods → Ember Detect to check enabled dependencies, loaders, missing or unreadable archives, shared DLL names and recent errors. Install missing packages or enable dependencies from the results. Guided troubleshooting uses a separate test profile and asks you to reproduce the issue between rounds. Shared DLLs and logged errors are clues, not proof.
+
+Migrate profiles
+Choose Migrate profiles in Library or open Import inside a game. Select r2modman or Thunderstore Mod Manager profiles and copy them together. EmberMods preserves recorded package versions, disabled states and supported configs in new profiles. It reuses cached downloads. Local-only entries are listed separately and need manual import. Custom data folders can be selected manually.
+
+Categories
+Choose My mods → Categories to organize mods, filter the list and enable or disable groups. Mods can belong to several categories. Dependency checks prevent a group toggle from breaking an enabled dependent.
+
+Version browser
+Click an Update button or the ⇄ icon to compare available releases, read version-specific details and install a different version. The newest release has a green badge. Local-only imports show their installed details.
+
+#Testing notes
+Use a disposable game save for troubleshooting. A test profile isolates mod settings, but games may share saves across profiles. Test results are most useful for one reproducible failure. This is a draft prerelease for feedback.
+
 EmberMods v1.1.9
 
 - Recognize verified Thunderstore copies during custom import and install their catalog package instead. Modified or unverified copies remain Imported.

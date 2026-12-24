@@ -71,13 +71,14 @@ w.fetch=async(_,args)=>{
  if(m.op==='switchDeveloperVersion')return {ok:true,json:async()=>({legacy:true})}
  if(m.op==='developerMode')return {ok:true,json:async()=>true}
  if(m.op==='developerVersions')return {ok:true,json:async()=>[{tag:'v1.2.0',draft:true,beta:false,legacy:false,installable:true},{tag:'v1.1.1',draft:false,beta:true,legacy:false,installable:true},{tag:'v0.5.0',draft:false,beta:false,legacy:true,installable:true}]}
- const result={launchSettings:{epic:true,defaultOptions:"-EpicPortal",options:"-EpicPortal",custom:false},validateLaunchOptions:true,installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.emberpack',previewImport:importFixture,browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
+ const result={inspectMods:{missing:[],broken:[],dlls:{"demo.dll":["Test-A","Test-B"]}},migrationScan:[{index:0,id:0,source:'r2modman',name:'Friends',count:2,skipped:['Local-Demo']}],migrationPreview:importFixture,launchSettings:{epic:true,defaultOptions:"-EpicPortal",options:"-EpicPortal",custom:false},validateLaunchOptions:true,installed:{0:"D:\\Example"},openRequest:null,importPlan:{downloads:[],added:0,changed:0,kept:0,removed:0,expectedMods:null},running:[],launch:true,plain:true,activity:{games:{0:{moddedMs:7260000,lastPlayed:1735689600000,playing:true}}},logs:{sessions:['123'],id:'123',size:80,start:0,startup:'[Info : EmberMods] Preparing profile\n',text:'[Info   : Example] Hello\n[Warning: Demo] test\n[Error  : Demo] <script>\n   at Example.Mod()'},checkUpdate:{current:'0.6.4',version:'0.7.0',available:true},download:true,versions:[...item.versions,['1.0.0',[],100]],games:[{id:0,name:'Example',loader:'bepinex',exe:['Example.exe']},{id:1,name:'Another game',loader:'none',exe:['Other.exe']}],loaders:[],load:{},save:true,detect:null,index:['url'],chunk:catalog,configs:['test.cfg'],readCfg:text,writeCfg:true,readme:'<p>Read me</p>',export:m.format==='code'?'019a20b3-908e-7d25-9dda-e893c605456b':'test.emberpack',previewImport:importFixture,browseFolder:'D:\\Example',validateFolder:'D:\\Example'}[m.op]
  assert.notEqual(result,undefined,m.op)
  return {ok:true,json:async()=>result}
 }
 const wait=()=>new Promise(r=>setTimeout(r,25))
 async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q).click();await wait()}
 ;(async()=>{
+ await require('./detect.cjs')(JSDOM,html)
  await require('./catalog.cjs')(JSDOM,html)
  w.eval($('script').textContent);await wait()
  assert($('#startup').hidden)
@@ -172,7 +173,15 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  await click('.modTitle')
  assert.equal($('#detailInstall').textContent,'Update')
  await click('#dismiss')
- await click('.updateAction')
+ assert($('.versionTag'))
+ await click('#list .updateAction')
+ assert($('#sheet').open)
+ assert.equal(downloads,1)
+ assert($('.versionRail .newest'))
+ await click('[data-release="1.0.0"]')
+ assert.equal($('#release').value,'1.0.0')
+ await click('[data-release="2.10.0"]')
+ await click('#detailInstall')
  assert($('#list .installedButton'))
  item.versions[0][0]='2.9.0'
  await click('#refresh')
@@ -202,6 +211,31 @@ async function click(q){assert($(q),q+' missing '+$('#status').textContent);$(q)
  assert.equal($('[data-op="toggle"]').textContent,'Enable')
  assert($('article.modDisabled .disabledTag'))
  assert.equal(downloads,5)
+ await click('#groups')
+ $('#groupName').value='Graphics'
+ await click('.memberList input[value="ReddoExtra-Second"]')
+ await click('#groupSave')
+ assert.equal($('#groupFilter').options.length,2)
+ await click('#groups');await click('#groupOff')
+ assert.equal(saved[0].profiles.Default['ReddoExtra-Second'].off,true)
+ await click('#groupOn')
+ assert.equal(saved[0].profiles.Default['ReddoExtra-Second'].off,false)
+ await click('#dismiss')
+ await click('#detect')
+ assert($('#sheet').textContent.includes('demo.dll'))
+ assert.equal($('#sheet script'),null)
+ await click('#dismiss')
+ await click('#import');await click('#migrateHere')
+ assert($('#sheet').textContent.includes('Local-Demo'))
+ await click('#migrateStart')
+ assert.equal(imported.newName,'Friends')
+ assert.equal(imported.existing,false)
+ assert.deepEqual(imported.files,['example.cfg'])
+ imported=null
+ await click('#dismiss')
+ await click('[data-op="switch"]')
+ assert($('#sheet').open&&$('.versionRail'))
+ await click('#dismiss')
  await click('nav button:nth-child(4)')
  assert($('#consoleView').textContent.includes('Preparing profile'))
  assert($('.logWarning'))

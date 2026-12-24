@@ -190,8 +190,9 @@ async function exportProfile(){
 }
 async function importProfile(){
  openSheet('Import profile',g.name,
- '<button class="pickFile" id="chooseArchive"><strong>Choose a profile file</strong><small>r2modman .r2z or Ember Mods .emberpack (legacy ZIPs also supported)</small></button><div class="divider">or paste a profile code</div><input id="codeInput" class="codeBox" maxlength="64" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" aria-label="r2modman profile code"><p>Choose the same game as your friend. Your current profiles stay intact.</p>',
+ '<button class="pickFile" id="migrateHere"><strong>Migrate installed profiles</strong><small>r2modman or Thunderstore Mod Manager</small></button><button class="pickFile" id="chooseArchive"><strong>Choose a profile file</strong><small>r2modman .r2z or Ember Mods .emberpack (legacy ZIPs also supported)</small></button><div class="divider">or paste a profile code</div><input id="codeInput" class="codeBox" maxlength="64" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" aria-label="r2modman profile code"><p>Choose the same game as your friend. Your current profiles stay intact.</p>',
  '<button id="resolveCode" class="primary">Review code</button>')
+ $('migrateHere').onclick=submitSheet(()=>migrate(false,g.id))
  $('chooseArchive').onclick=submitSheet(()=>reviewImport())
  $('resolveCode').onclick=submitSheet(async()=>{
   const code=$('codeInput').value.trim()
@@ -553,7 +554,7 @@ $('settings').onclick=()=>{
  if(busy)return
  draft=prefs()
  const selectRow=id=>'<label>'+options[id][0]+'<select id="pref-'+id+'">'+Object.entries(options[id][1]).map(([v,n])=>'<option value="'+esc(v)+'" '+(draft[id]===v?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
- $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','snow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still and pauses snow. Snow and flames animate in normal and maximized windows while the app is active. Borders stay static and snow is hidden when minimized or inactive.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.1.9</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
+ $('prefRows').innerHTML='<div class="optionTabs"><button class="on" data-pref="appearance">Appearance</button><button data-pref="behavior">Library</button><button data-pref="playSettings">Playtime & launches</button><button data-pref="systemSettings">App & updates</button></div><div id="appearance"><div class="preview"><span class="flameMark"></span><div class="grow"><strong>Ember Mods</strong><small>Theme preview</small></div><span class="sampleButton">▶ Play modded</span></div><div class="row"><h3>Colors</h3><span class="grow"></span><button id="themeReset">Reset colors</button></div><div class="paletteRow">'+Object.entries(palettes).map(([id,[label,color]])=>'<button data-palette="'+id+'"><i style="background:'+color+'"></i>'+label+'</button>').join('')+'</div><input hidden id="pref-accent"><div class="colorControls">'+Object.entries(colorFields).map(([id,n])=>'<div><small>'+n+'</small><div class="row"><input type="color" aria-label="'+n+' color" id="color-'+id+'"><input spellcheck="false" aria-label="'+n+' hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div><div id="contrastWarning"></div><div class="prefsGrid">'+['borderGlow','snow','art','density','motion','scale','icons'].map(selectRow).join('')+'</div><p>Theme presets include matching flame colors; Ember retains the original Reddo spectrum. The shimmer is preserved, and the brighter edge follows your pointer. The soft glow covers the interface edges, including beneath the scrollbar track, and fades inward. Choose whether it appears above or under interface elements. Reduced motion keeps the shimmer still and pauses snow. Snow and flames animate in normal and maximized windows while the app is active. Borders stay static and snow is hidden when minimized or inactive.</p><section id="flameSettings">'+selectRow('flameLayer')+'<div class="row"><h3>Flame colors</h3><span class="grow"></span><button id="flameReset">Reset flame colors</button></div><div class="colorControls flameControls">'+Object.entries(flameFields).map(([id,label])=>'<div><small>'+label+'</small><div class="row"><input type="color" aria-label="'+label+' flame color" id="color-'+id+'"><input spellcheck="false" aria-label="'+label+' flame hex" id="hex-'+id+'" maxlength="7"></div></div>').join('')+'</div></section></div><div id="behavior" hidden>'+['shelf','order','landing','sorting','pageSize','detect','confirm','catalogWorkers'].map(selectRow).join('')+'<p>Wide banners load from Steam. Select local covers under Appearance to use only bundled game artwork.</p></div><div id="playSettings" hidden><h3>Your modded activity</h3>'+['tracking','cardActivity','launchAction'].map(selectRow).join('')+'<p>Tracks games started with Play modded while Ember Mods stays open, including when minimized. Tracking starts after the game process appears and stops when it exits. Standard launches and browsing do not count. Totals are stored locally across profiles; no activity is uploaded. Closing Ember Mods stops tracking. Turning tracking off keeps your existing history.</p></div><div id="systemSettings" hidden><h3>Ember Mods v1.2.0</h3><p>Made by <button id="developerUnlock" class="creditName">Reddo</button> (AI-Assisted)</p>'+selectRow('updates')+'<p id="updateStatus"></p><div class="row wrap"><button id="checkUpdate">Check now</button><button id="installUpdate" class="primary" hidden>Install update</button></div><section id="developerPanel" hidden><div class="row wrap"><h3>Developer mode</h3><span class="grow"></span><button id="disableDeveloper">Disable Developer Mode</button></div><p>Switch to a stable, beta or draft build. Normal update notifications only announce stable releases. Legacy builds open separately with their own local data, keeping this app installed and running. Actual version switches back up your settings first.</p><label>GitHub token · optional, for draft builds<input id="developerToken" type="password" autocomplete="off" spellcheck="false" placeholder="Token with repository Contents: read access"></label><p>The token stays in memory for this app session and is cleared when developer mode is disabled. Your GitHub account must have write access to this repository to see drafts.</p><div class="row wrap"><select id="developerVersion" aria-label="Ember Mods version"><option value="">Load available versions…</option></select><button id="loadDeveloperVersions">Refresh versions</button><button id="switchDeveloperVersion" class="primary" disabled>Switch version</button></div><p id="developerStatus" role="status"></p></section><h3>Mod cache</h3><p>Downloaded ZIP packages are reused across profiles. Removing a ZIP may require downloading that mod again.</p><button id="downloads">Open cache folder ↗</button></div>'
  updatePanel()
  setupDeveloperPanel()
  for(const btn of document.querySelectorAll('[data-pref]'))btn.onclick=()=>{
@@ -653,14 +654,16 @@ async function details(key,requested){
    '<div class="row overview"><img alt="" src="'+esc(installed.icon)+'"><div><span class="importedTag">Imported</span><p>'+esc(installed.description)+'</p><small>Version '+esc(installed.version)+(installed.off?' · Disabled':' · Enabled')+'</small></div></div><p>This mod was added from local files. It does not receive catalog updates. Its matching loader and dependencies must be installed separately.</p><h3>Declared dependencies</h3><p>'+esc(installed.deps.length?installed.deps.join(', '):'No Thunderstore dependencies declared. Check the mod author’s installation instructions.')+'</p>')
   return
  }
+ let versionsUnavailable=false
  let versions=found?.versions||[[installed.version,installed.deps,installed.size,installed.updated,installed.downloads,installed.description]]
  if(found?.history){
- try{versions=await historyFor(found)}catch{note('Older versions unavailable. Showing the latest release.')}
+ try{versions=await historyFor(found)}catch{versions=found.versions;versionsUnavailable=true}
  }
  const external=String(x.url).startsWith('https://thunderstore.io/')?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">Thunderstore ↗</a>':''
  openSheet(x.name,'Package / '+x.owner,
- '<div class="row overview '+authorStyle(x)+'"><img alt="" src="'+esc(x.icon)+'"><div class="grow"><p id="summary"></p><small>'+countIcon(x.downloads)+' · Updated '+dateLabel(x.updated)+(x.rating!=null?' · '+Number(x.rating).toLocaleString()+' ratings':'')+'</small><div class="badges">'+(x.categories||[]).map(c=>'<span>'+esc(c)+'</span>').join('')+'</div></div></div><div class="row wrap release"><select id="release" aria-label="Release version">'+versions.map(v=>'<option value="'+esc(v[0])+'">v'+esc(v[0])+'</option>').join('')+'</select><small id="releaseFacts"></small></div><details id="depends"><summary></summary><div id="requirements"></div></details><div class="markdown" id="readme"></div>',
+ '<div class="versionLayout"><aside class="versionRail" aria-label="Versions"><strong>Versions · '+versions.length+'</strong>'+versions.map((v,i)=>'<button data-release="'+esc(v[0])+'"><b>v'+esc(v[0])+'</b>'+(i===0&&found?'<span class="versionTag newest">NEWEST</span>':'')+(installed?.version===v[0]?'<small>✓ Installed</small>':'')+'<small>'+esc(dateLabel(v[3]))+'</small></button>').join('')+'</aside><section class="versionInfo"><div class="row overview '+authorStyle(x)+'"><img alt="" src="'+esc(x.icon)+'"><div class="grow"><p id="summary"></p><small>'+countIcon(x.downloads)+' · Updated '+dateLabel(x.updated)+(x.rating!=null?' · '+Number(x.rating).toLocaleString()+' ratings':'')+'</small><div class="badges">'+(x.categories||[]).map(c=>'<span>'+esc(c)+'</span>').join('')+'</div></div></div><div class="row wrap release"><select hidden id="release" aria-label="Release version">'+versions.map(v=>'<option value="'+esc(v[0])+'">v'+esc(v[0])+'</option>').join('')+'</select><small id="releaseFacts"></small></div><details id="depends"><summary></summary><div id="requirements"></div></details><div class="markdown" id="readme"></div></section></div>',
  external+'<span class="grow"></span><small id="installed"></small>'+(found?'<button id="detailInstall" class="primary">Download</button>':''))
+ if(versionsUnavailable||!found)$('sheetStatus').textContent='Version history unavailable. Refresh the catalog to try again.'
  if(versions.some(v=>v[0]===requested))$('release').value=requested
  $('installed').textContent=installed?'In profile · v'+installed.version+(installed.off?' · Disabled':''):''
  const readme=$('readme')
@@ -668,6 +671,8 @@ async function details(key,requested){
  async function showVersion(){
   const seq=++request
   const [v,deps,size,created,downloads,summary]=versions.find(y=>y[0]===$('release').value)
+  sheet.querySelectorAll('[data-release]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.release===v)))
+  sheet.querySelector('.versionInfo').scrollTop=0
   $('summary').textContent=summary||x.description
   $('releaseFacts').innerHTML=esc([dateLabel(created),size?bytesLabel(size):''].filter(Boolean).join(' · '))+(downloads!=null?' · '+countIcon(downloads):'')
   $('depends').querySelector('summary').textContent=deps.length+' dependencies'
@@ -690,6 +695,10 @@ async function details(key,requested){
   }catch{if(seq===request)readme.textContent='The README is unavailable for this release. You can still review the version, description and dependencies here.'}
  }
  $('requirements').onclick=e=>{const btn=e.target.closest('button');if(btn&&!busy)run(()=>details(btn.dataset.package,btn.dataset.version))}
+ sheet.querySelector('.versionRail').onclick=e=>{
+  const b=e.target.closest('button[data-release]')
+  if(b&&!busy){$('release').value=b.dataset.release;showVersion()}
+ }
  $('release').onchange=showVersion
  if($('detailInstall'))$('detailInstall').onclick=submitSheet(async()=>{
   const v=$('release').value
@@ -931,6 +940,7 @@ function bindProfileMenu(){
 }
 async function manageProfile(action){
  const old=profile()
+ if(library().detectTrial&&[library().detectTrial.name,library().detectTrial.original].includes(old)&&['rename','delete'].includes(action))throw Error('End the active Ember Detect test first.')
  if(action==='folder'){await api('profileAction',{action});return}
  let name=''
  if(action==='delete'){
@@ -952,4 +962,247 @@ async function manageProfile(action){
  state=result.state
  shell()
  note(result.warning||(action==='delete'?'Deleted '+old+' · Switched to '+profile():action==='rename'?'Renamed to '+profile():'Created '+profile()),!!result.warning)
+}
+
+function switchButton(m){
+ const label=m?.imported?'Local version details':'Switch version'
+ return '<button class="switchVersion" data-op="switch" title="'+label+'" aria-label="'+label+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-4.5-4.5M21 16H4l4.5 4.5"/></svg></button>'
+}
+function groupNames(){
+ return [...new Set(Object.values(mods()).flatMap(m=>m.groups||[]))].sort((a,b)=>a.localeCompare(b))
+}
+function refreshGroups(){
+ const box=$('groupFilter'),old=box.value,names=groupNames()
+ box.innerHTML='<option value="">All categories</option>'+names.map(n=>'<option>'+esc(n)+'</option>').join('')
+ if(names.includes(old))box.value=old
+ box.hidden=!names.length
+}
+function requiredKeys(m){
+ return (m.deps||[]).map(d=>dependencyKey(d.slice(0,d.lastIndexOf('-'))))
+}
+function toggleGroup(keys,enable){
+ const list=mods(),set=new Set(keys)
+ for(const key of set){
+  if(loaders.has(key))throw Error('Manage loaders separately in Browse.')
+  if(enable)for(const dep of requiredKeys(list[key])){
+   if(!list[dep])throw Error('Missing '+dep+'. Run Ember Detect first.')
+   if(list[dep].off&&!set.has(dep))throw Error('Enable '+dep+' first. It is needed by '+key+'.')
+  }
+ }
+ if(!enable)for(const [key,m] of Object.entries(list)){
+  if(m.off||set.has(key))continue
+  const dep=requiredKeys(m).find(d=>set.has(d)&&!list[d].off)
+  if(dep)throw Error(key+' needs '+dep+'. Add both to this category or disable '+key+' first.')
+ }
+ for(const k of keys)list[k].off=!enable
+}
+function editGroups(selected=groupNames()[0]||''){
+ const list=mods(),names=groupNames(),keys=Object.keys(list).filter(k=>!loaders.has(k)).sort()
+ const members=keys.filter(k=>list[k].groups?.includes(selected))
+ openSheet('Categories',profile()+' / My mods',
+ '<div class="groupBar"><select aria-label="Category" id="groupSelect"><option value="">+ New category</option>'+names.map(n=>'<option>'+esc(n)+'</option>').join('')+'</select><input maxlength="36" id="groupName" placeholder="Name this category" value="'+esc(selected)+'"></div>'+
+ '<p>Choose mods for this category. Mods can belong to several categories. Loaders stay separate.</p>'+
+ (selected?'<div class="row wrap"><strong class="grow">'+members.filter(k=>!list[k].off).length+' of '+members.length+' enabled</strong><button id="groupOn">Enable all</button><button id="groupOff">Disable all</button></div>':'')+
+ '<input id="groupSearch" placeholder="Find an installed mod"><div class="memberList">'+keys.map(k=>'<label><input type="checkbox" value="'+esc(k)+'" '+(members.includes(k)?'checked':'')+'><span class="grow">'+esc(k)+'</span><small>'+(list[k].off?'Disabled':'Enabled')+'</small></label>').join('')+'</div>',
+ (selected?'<button id="groupRemove">Delete category</button>':'')+'<span class="grow"></span><button class="primary" id="groupSave">Save category</button>')
+ $('groupSelect').value=selected
+ $('groupSelect').onchange=e=>editGroups(e.target.value)
+ $('groupSearch').oninput=e=>sheet.querySelectorAll('.memberList label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase()))
+ const commit=async(remove)=>{
+  const name=$('groupName').value.trim(),checked=new Set([...sheet.querySelectorAll('.memberList input:checked')].map(b=>b.value))
+  if(!remove&&(!name||!checked.size))throw Error('Enter a category name and choose at least one mod.')
+  if(!remove&&names.some(n=>n!==selected&&n.toLowerCase()===name.toLowerCase()))throw Error('That name is already in use.')
+  for(const key of keys){
+   const m=list[key],groups=(m.groups||[]).filter(n=>n!==selected)
+   if(!remove&&checked.has(key))groups.push(name)
+   if(groups.length)m.groups=groups
+   else delete m.groups
+  }
+  await save();sheet.close();render(true)
+ }
+ $('groupSave').onclick=submitSheet(()=>commit(false))
+ if(selected){
+  $('groupRemove').onclick=submitSheet(async()=>{if(await ask('Delete category?',selected+' will be removed. Its mods stay in this profile.','Delete'))await commit(true)})
+  for(const [id,on] of [['groupOn',true],['groupOff',false]])$(id).onclick=submitSheet(async()=>{
+   toggleGroup(members,on);await save();render(true);editGroups(selected)
+  })
+  sheet.querySelectorAll('.memberList input,#groupName').forEach(x=>x.oninput=()=>{
+   $('groupOn').disabled=$('groupOff').disabled=true
+   $('sheetStatus').textContent='Save your changes before toggling this category.'
+  })
+ }
+}
+
+async function migrate(pick=false,only=null){
+ const result=await api('migrationScan',{pick})
+ if(!result)return
+ const rows=result.filter(x=>only==null||x.id===only)
+ openSheet('Migrate profiles','r2modman / Thunderstore Mod Manager',
+ '<p>Copy profiles into EmberMods. Originals stay untouched. Missing packages download from Thunderstore at the recorded versions. Local files must be imported separately.</p>'+
+ '<div class="row wrap"><label><input type="checkbox" id="migrateAll" checked> Select all</label><span class="grow"></span><label><input type="checkbox" id="migrateCfg" checked> Copy supported configs</label></div>'+
+ '<div class="memberList">'+rows.map((r,i)=>'<label><input class="sourcePick" type="checkbox" value="'+i+'" '+(r.error?'disabled':'checked')+'><span class="grow"><b>'+esc(games[r.id].name)+' · '+esc(r.name)+'</b><small>'+esc(r.source)+' · '+esc(r.error||r.count+' packages')+'</small>'+(r.skipped?.length?'<small>Skipped local or unsupported entries · '+esc(r.skipped.join(', '))+'</small>':'')+'</span><small id="result'+i+'"></small></label>').join('')+'</div>'+
+ (rows.length?'':'<p>No installed profiles found. Choose the manager’s data directory or the game’s profiles folder.</p>'),
+ '<button id="sourceDirectory">Choose folder</button><span class="grow"></span><button class="primary" id="migrateStart">Migrate selected</button>')
+ $('sourceDirectory').onclick=submitSheet(()=>migrate(true,only))
+ const boxes=[...sheet.querySelectorAll('.sourcePick:not(:disabled)')]
+ $('migrateStart').disabled=!boxes.length
+ $('migrateAll').onchange=e=>boxes.forEach(b=>{if(!b.disabled)b.checked=e.target.checked})
+ $('migrateStart').onclick=submitSheet(async()=>{
+  const selected=boxes.filter(b=>b.checked&&!b.disabled),configs=$('migrateCfg').checked
+  if(!selected.length)throw Error('Select at least one profile.')
+  let done=0
+  for(const b of selected){
+   const r=rows[b.value],id=r.id,target=$('result'+b.value)
+   try{
+    target.textContent='Reviewing…'
+    const info=await api('migrationPreview',{id,index:r.index,configs})
+    if(!info.files.length&&!info.mods.length)throw Error('Nothing supported to copy')
+    if(!state[id]){
+     const folder=prefs().detect==='auto'?await api('detect',{id}):''
+     state[id]={current:'Default',profiles:{Default:{}},folder:folder||''}
+     await save()
+    }
+    const base=r.name.replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,30)
+    const safe=/^[A-Za-z0-9]/.test(base)&&!/^(con|nul|prn|aux|com\d|lpt\d)$/i.test(base)?base:'Migrated'
+    let newName=safe,n=2
+    while(Object.keys(state[id].profiles).some(x=>x.toLowerCase()===newName.toLowerCase()))newName=safe+' '+n++
+    const plan=await api('importPlan',{id,existing:false})
+    let i=0
+    for(const full of plan.downloads){
+     target.textContent='Downloading '+(++i)+' / '+plan.downloads.length
+     await api('download',{id,full})
+    }
+    state=await api('commitImport',{id,newName,existing:false,files:info.files})
+    b.disabled=true;b.checked=false;target.textContent='✓ '+newName;done++
+   }catch(e){target.textContent=e.message}
+  }
+  $('sheetStatus').textContent=done+' of '+selected.length+' copied. Original profiles unchanged.'
+  if(g){filter='';shell()}else home()
+ })
+}
+
+function trialSignature(list){
+ return JSON.stringify(Object.keys(list).sort().map(k=>[k,list[k].full,!!list[k].off]))
+}
+function nextTrial(t){
+ // Test a subset plus its dependency closure. Keep previously cleared helpers
+ // available only when needed. Never disable a required loader.
+ const enabled=new Set(t.always)
+ function add(k){
+  if(enabled.has(k)||!t.deps[k])return
+  enabled.add(k)
+  for(const d of t.deps[k])add(d)
+ }
+ for(const k of t.always)for(const d of t.deps[k])add(d)
+ const half=Math.ceil(t.pool.length/2)
+ for(const k of t.pool.slice(0,half))add(k)
+ t.included=t.pool.filter(k=>enabled.has(k))
+ t.stuck=t.included.length===t.pool.length
+ return enabled
+}
+async function trialStep(t,failed){
+ if(failed!=null&&!await ready())return
+ if(failed!=null)t.pool=t.pool.filter(k=>t.included.includes(k)===failed)
+ const enabled=nextTrial(t)
+ for(const k of Object.keys(t.deps))mods()[k].off=!enabled.has(k)
+ t.snapshot=trialSignature(mods())
+ library().detectTrial=t
+ await save();shell()
+ if(t.stuck)return detectMods()
+ sheet.close();note('Test profile prepared. Play modded, then report the result in Ember Detect.',true)
+}
+async function beginTrial(){
+ const original=profile(),list=mods(),keys=Object.keys(list).filter(k=>!list[k].off)
+ const pool=keys.filter(k=>!loaders.has(k))
+ if(pool.length<2)throw Error('Enable at least two non-loader mods first.')
+ if(library().detectTrial&&Object.hasOwn(library().profiles,library().detectTrial.name))throw Error('Finish the existing test in '+library().detectTrial.name+' first.')
+ if(!await ask('Create a test profile?','Ember Detect will copy '+original+' and test groups of mods. Launch each round yourself and report whether the problem persists. Avoid saving progress while mods are disabled. The copy stays available until you delete it.','Create copy'))return
+ if(!await ready())return
+ let name='Detect test',i=2
+ while(Object.keys(library().profiles).some(k=>k.toLowerCase()===name.toLowerCase()))name='Detect test '+i++
+ const t={original,name,pool,always:keys.filter(k=>loaders.has(k)),deps:Object.fromEntries(keys.map(k=>[k,requiredKeys(list[k])]))}
+ state=(await api('profileAction',{action:'duplicate',name,expectedMods:list})).state
+ await trialStep(t,null)
+}
+async function detectMods(){
+ const list=mods(),keys=Object.keys(list).filter(k=>!list[k].off),issues=[]
+ const issue=(title,body,label='',action=null)=>issues.push({title,body,label,action})
+ const trial=library().detectTrial
+ if(trial&&trial.name===profile()){
+  const changed=trial.snapshot!==trialSignature(list)
+  openSheet('Troubleshooting',profile(),
+   '<p>'+esc(changed?'This test profile changed. End the test and start a fresh copy.':trial.stuck?'Possible cause · '+trial.pool.join(', '):'Play modded using this test profile. After closing the game, choose the result below.')+'</p>'+
+   '<p>'+trial.pool.length+' candidates · '+keys.length+' enabled including required dependencies</p><p>Results assume a repeatable issue caused by one mod. Shared dependencies and interactions can require manual checks.</p>',
+   '<button id="finishTrial">End test</button><span class="grow"></span>'+(changed||trial.stuck?'':'<button id="trialGood">Problem gone</button><button class="primary" id="trialBad">Still broken</button>'))
+  $('finishTrial').onclick=submitSheet(async()=>{
+   if(!await ready())return
+   if(Object.hasOwn(library().profiles,trial.original))library().current=trial.original
+   delete library().detectTrial;await save();sheet.close();shell();note('Test ended. The copy is available under '+trial.name)
+  })
+  if($('trialGood')){
+   $('trialGood').onclick=submitSheet(()=>trialStep(structuredClone(trial),false))
+   $('trialBad').onclick=submitSheet(()=>trialStep(structuredClone(trial),true))
+  }
+  return
+ }
+ const installedLoaders=keys.filter(k=>loaders.has(k))
+ const pack=g.defaultPack||(g.loader==='bepisloader'?'ResoniteModding-BepisLoader':packs().length===1?packs()[0].key:null)
+ if(g.loader!=='none'&&(!installedLoaders.length||g.loader==='bepisloader'&&!installedLoaders.includes(pack))){
+  issue('Missing loader',pack||'Choose a loader in Browse.',pack?'Set up':'Browse',async()=>{
+   if(pack)await install(pack,undefined,true)
+   else {sheet.close();tab='Browse';shell()}
+  })
+ }
+ if(g.loader!=='bepisloader'&&installedLoaders.length>1)issue('Multiple loaders enabled',installedLoaders.join(', ')+'. Keep one compatible loader enabled.')
+ const missing=new Set()
+ for(const k of keys)for(const d of list[k].deps||[]){
+  const i=d.lastIndexOf('-'),key=dependencyKey(d.slice(0,i)),dep=list[key]
+  if(missing.has(key))continue
+  if(!dep||dep.off){
+   missing.add(key)
+   issue(dep?'Disabled dependency':'Missing dependency',k+' needs '+key,dep?'Enable':'Install',async()=>{
+    if(dep){if(loaders.has(key)&&activePack()&&g.loader!=='bepisloader')throw Error('Disable the conflicting loader first.');dep.off=false;await save()}
+    else await install(key,loaders.has(key)?undefined:d.slice(i+1),false)
+   })
+  }else if(!loaders.has(key)&&newer(d.slice(i+1),dep.version)){
+   issue('Older dependency',k+' requests '+d+'. Installed v'+dep.version+'. Check compatibility.','Versions',()=>details(key,d.slice(i+1)))
+  }
+ }
+ const blocked=missing.size>0||issues.some(i=>i.title.includes('loader'))
+ const scan=await api('inspectMods',{mods:list})
+ for(const k of scan.missing){
+  const m=list[k]
+  issue('Missing archive',k+(m.imported?' · Import the original file again.':''),m.imported?'':'Download',()=>api('download',{full:m.full}))
+ }
+ for(const k of scan.broken)issue('Unreadable ZIP',k+' · Check the cached archive before launching.')
+ for(const [file,owners] of Object.entries(scan.dlls))issue('Shared DLL name · '+file,owners.join(', ')+'. Shared libraries may be intentional.')
+ let logStatus='No recent log entries'
+ try{
+  const log=await api('logs',{session:''})
+  const errors=logEntries(log.text||'').filter(e=>e.level==='Error')
+  if(log.id)logStatus=errors.length+' errors on latest log page'
+  const seen=new Set()
+  for(const e of errors.reverse()){
+   const msg=e.lines[0].slice(0,350),source=msg.match(/\[Error\s*:\s*([^\]]+)\]/i)?.[1]?.trim()
+   const match=keys.find(k=>source&&list[k].name.toLowerCase()===source.toLowerCase())
+   if(seen.has(source||msg))continue
+   seen.add(source||msg)
+   issue(match?'Log source · '+match:'Session error',msg,'View logs',()=>{sheet.close();tab='Logs';shell()})
+   if(seen.size===5)break
+  }
+ }catch{logStatus='Session log unavailable'}
+ openSheet('Ember Detect',profile()+' / Local scan',
+  '<div class="detectHero"><img src="/detect.svg" alt="Ember Detect"><strong>'+keys.length+' enabled · '+issues.length+' findings</strong><small>'+esc(logStatus)+'</small></div>'+
+  (issues.length?issues.map((x,i)=>'<div class="finding"><div class="grow"><b>'+esc(x.title)+'</b><small>'+esc(x.body)+'</small></div>'+(x.label?'<button data-fix="'+i+'">'+esc(x.label)+'</button>':'')+'</div>').join(''):'<p>No issues detected in enabled packages. This scan cannot rule out in-game conflicts.</p>')+
+  '<p>Checks package dependencies, loader selection, ZIP indexes and recent errors. A matching log source or DLL name alone does not prove a conflict.</p>',
+  '<button id="detectCheck">Check game files</button><span class="grow"></span><button id="trial" class="primary">Troubleshoot crash</button>')
+ $('detectCheck').onclick=submitSheet(async()=>{sheet.close();await checkProfile()})
+ $('trial').onclick=submitSheet(async()=>{
+  if(blocked||scan.missing.length||scan.broken.length)throw Error('Resolve loader, dependency and archive findings before testing.')
+  await beginTrial()
+ })
+ sheet.querySelectorAll('[data-fix]').forEach(b=>b.onclick=submitSheet(async()=>{
+  await issues[b.dataset.fix].action()
+  if(b.isConnected&&sheet.open){render(true);await detectMods()}
+ }))
 }
